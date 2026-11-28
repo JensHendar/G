@@ -134,6 +134,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .boardopts .pr { font-weight: 600; font-variant-numeric: tabular-nums; }
 .board-product h3 { font: 600 16px var(--font-body); margin: 0; }
 .summary { background: var(--bg); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.incl { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
 .sumrow { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .sumrow.total { font: 600 22px var(--font-display); border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
 .added { color: var(--ok); font-weight: 600; font-size: 14px; margin: 0; min-height: 1.4em; }
@@ -168,8 +169,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
     <section class="panel" aria-labelledby="s1">
       <div class="step"><span class="n">1</span><h2 id="s1">Välj paket och bild</h2></div>
       <fieldset class="packs" id="packs"><legend class="lbl">Paket</legend>
-        <label class="pack"><input type="radio" name="pack" value="30" checked><span class="pk-name">Litet</span><span class="pk-size">30 × 30 pärlor<br>1 platta, 15 × 15 cm</span><span class="pk-price" data-size="30"></span></label>
-        <label class="pack"><input type="radio" name="pack" value="60"><span class="pk-name">Stort</span><span class="pk-size">60 × 60 pärlor<br>4 plattor, 30 × 30 cm</span><span class="pk-price" data-size="60"></span></label>
+        <label class="pack"><input type="radio" name="pack" value="30" checked><span class="pk-name">Litet</span><span class="pk-size">30 × 30 pärlor<br>1 platta, 15 × 15 cm</span><span class="pk-price" data-size="30"></span><span class="pk-size">allt ingår</span></label>
+        <label class="pack"><input type="radio" name="pack" value="60"><span class="pk-name">Stort</span><span class="pk-size">60 × 60 pärlor<br>4 plattor, 30 × 30 cm</span><span class="pk-price" data-size="60"></span><span class="pk-size">allt ingår</span></label>
       </fieldset>
       <label class="drop" id="drop">
         <input type="file" id="file" accept="image/*">
@@ -226,25 +227,21 @@ tfoot td { font-weight: 700; border-bottom: 0; }
           <div>
             <h3 id="packName"></h3>
             <p class="note" id="boardDesc"></p>
-            <label class="check"><input type="checkbox" id="printed" checked> <span>Utskrivet mönster i skala 1:1 att lägga under plattan (+<span id="printPrice"></span>)</span></label>
           </div>
         </div>
         <div class="tablewrap">
           <table>
-            <thead><tr><th>Färg</th><th class="num">Behövs</th><th class="num">I paketet</th><th class="num">Pris</th></tr></thead>
+            <thead><tr><th>Färg</th><th class="num">Behövs</th><th class="num">I paketet</th></tr></thead>
             <tbody id="beadRows"></tbody>
-            <tfoot><tr><td>Pärlor totalt</td><td class="num" id="needTotal"></td><td class="num" id="packTotal"></td><td class="num" id="beadSum"></td></tr></tfoot>
+            <tfoot><tr><td>Pärlor totalt</td><td class="num" id="needTotal"></td><td class="num" id="packTotal"></td></tr></tfoot>
           </table>
         </div>
-        <p class="note">Paketet innehåller pärlor till varje pigg på plattan. Pärlorna kostar 3 öre styck och plattorna 20 kr styck. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
+        <p class="note">Paketet innehåller pärlor till varje pigg på plattan plus 10 % extra ifall några tappas. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
       </div>
       <aside class="summary" aria-label="Sammanfattning">
-        <label class="check"><input type="checkbox" id="spare" checked> 10 % extra pärlor ifall några tappas</label>
-        <label class="check"><input type="checkbox" id="paper" checked> <span>Strykpapper, 2 ark (+<span id="paperPrice"></span>)</span></label>
-        <div class="sumrow"><span>Pärlor</span><span id="sBeads"></span></div>
-        <div class="sumrow"><span id="sBoardLbl">Platta</span><span id="sBoard"></span></div>
-        <div class="sumrow" id="sPaperRow"><span>Strykpapper</span><span id="sPaper"></span></div>
-        <div class="sumrow total"><span>Totalt</span><span id="sTotal"></span></div>
+        <span class="lbl">Det här ingår</span>
+        <ul class="incl" id="incl"></ul>
+        <div class="sumrow total"><span id="sName">Pris</span><span id="sTotal"></span></div>
         <button class="btn" id="addBtn" type="button">Lägg i varukorgen</button>
         <p class="added" id="added" aria-live="polite"></p>
       </aside>
@@ -263,10 +260,11 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 
 <script>
 /* ---------- products & prices ---------- */
-const PRICE = { bead: 0.03, plate: 20, printed: 15, paper: 15 };
+
 // a plate is 15 × 15 cm with 30 × 30 pegs; plates clip together
 const PLATE = 30;
-const PACKS = { 30: { name: "Litet paket", plates: 1 }, 60: { name: "Stort paket", plates: 4 } };
+// fixed package prices, everything included
+const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 299 } };
 let pack = 30;
 const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
@@ -433,13 +431,11 @@ function counts(){ const m=new Map(); grid.forEach(i=>{ if(i>=0) m.set(i,(m.get(
 
 /* ---------- kit pricing ---------- */
 function kit(){
-  const spare=$("#spare").checked, list=counts();
-  const lines=list.map(([i,n])=>({i, need:n, qty: spare ? Math.ceil(n*1.1) : n}));
+  const list=counts();
+  const lines=list.map(([i,n])=>({i, need:n, qty: Math.ceil(n*1.1)}));
   const beads=lines.reduce((s,l)=>s+l.qty,0), need=lines.reduce((s,l)=>s+l.need,0);
-  const plates=PACKS[pack].plates, boardPrice=plates*PRICE.plate + ($("#printed").checked ? PRICE.printed : 0);
-  const beadPrice=Math.round(beads*PRICE.bead*100)/100;
-  const paper=$("#paper").checked ? PRICE.paper : 0;
-  return {lines, beads, need, beadPrice, plates, boardPrice, paper, total: Math.round((beadPrice+boardPrice+paper)*100)/100};
+  const plates=PACKS[pack].plates;
+  return {lines, beads, need, plates, total: PACKS[pack].price};
 }
 function refresh(){
   draw();
@@ -449,13 +445,14 @@ function refresh(){
   $("#boardDesc").textContent=`${W} × ${H} pärlor, färdig storlek ${cm(W)} × ${cm(H)} cm. Plattorna är 15 × 15 cm med 30 × 30 piggar och går att sätta ihop.`;
   const tb=$("#beadRows"); tb.innerHTML="";
   for(const l of k.lines){ const p=PALETTE[l.i], tr=document.createElement("tr");
-    tr.innerHTML=`<td><span class="dot" style="--c:${p.hex}"></span><span class="code">${p.key}</span>${p.n} ${p.name}</td><td class="num">${l.need}</td><td class="num">${l.qty}</td><td class="num">${kr2(l.qty*PRICE.bead)}</td>`;
+    tr.innerHTML=`<td><span class="dot" style="--c:${p.hex}"></span><span class="code">${p.key}</span>${p.n} ${p.name}</td><td class="num">${l.need}</td><td class="num">${l.qty}</td>`;
     tb.append(tr); }
-  $("#needTotal").textContent=k.need; $("#packTotal").textContent=k.beads; $("#beadSum").textContent=kr2(k.beadPrice);
-  $("#sBeads").textContent=kr2(k.beadPrice);
-  $("#sBoardLbl").textContent=`${k.plates} ${k.plates>1?"plattor":"platta"} à ${kr(PRICE.plate)}`+($("#printed").checked?" + mönsterark":"");
-  $("#sBoard").textContent=kr(k.boardPrice);
-  $("#sPaperRow").hidden=!k.paper; $("#sPaper").textContent=kr(k.paper);
+  $("#needTotal").textContent=k.need; $("#packTotal").textContent=k.beads;
+  const inc=$("#incl"); inc.innerHTML="";
+  [`${k.plates} ${k.plates>1?"plattor":"platta"}, 15 × 15 cm${k.plates>1?" styck, som sätts ihop":""}`,
+   `${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, 10 % extra`,
+   "Utskrivet mönster i skala 1:1 att lägga under plattan", "Strykpapper"].forEach(t=>{ const li=document.createElement("li"); li.textContent=t; inc.append(li); });
+  $("#sName").textContent=PACKS[pack].name;
   $("#sTotal").textContent=kr(k.total);
   $("#addBtn").disabled=!k.beads; $("#added").textContent="";
 }
@@ -496,9 +493,8 @@ document.addEventListener("paste",e=>{ const f=[...(e.clipboardData?.files||[])]
 let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
 $("#zoom").oninput=e=>{ $("#zoomOut").textContent=e.target.value+" %"; rebuild(); };
 document.querySelectorAll('input[name="pack"]').forEach(r=>r.onchange=()=>{ pack=+r.value; build(); });
-document.querySelectorAll(".pk-price").forEach(el=>{ const S=+el.dataset.size; el.textContent=kr(PACKS[S].plates*PRICE.plate + S*S*PRICE.bead); });
+document.querySelectorAll(".pk-price").forEach(el=>{ const S=+el.dataset.size; el.textContent=kr(PACKS[S].price); });
 $("#maxc").oninput=e=>{ $("#maxcOut").textContent=e.target.value; rebuild(); };
-["#spare","#printed","#paper"].forEach(id=>$(id).onchange=refresh);
 $("#symbols").onchange=draw;
 
 /* ---------- export ---------- */
@@ -543,7 +539,7 @@ function openCart(open){ $("#cart").hidden=!open; $("#scrim").hidden=!open; if(o
 $("#addBtn").onclick=()=>{
   const k=kit(), t=document.createElement("canvas"), s=Math.max(2,Math.floor(112/Math.max(W,H))); t.width=s*W; t.height=s*H;
   paintBoard(t.getContext("2d"), s, {board:"#E6EBF3", peg:"#C3CCDB", guide:"", symbols:false});
-  cart.push({ title:`${PACKS[pack].name}: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}${$("#printed").checked?", mönsterark":""}${k.paper?", strykpapper":""}`, total:k.total, thumb:t.toDataURL() });
+  cart.push({ title:`${PACKS[pack].name}: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}, mönster och strykpapper`, total:k.total, thumb:t.toDataURL() });
   saveCart(); $("#added").textContent="Tillagt i varukorgen.";
 };
 $("#cartBtn").onclick=()=>openCart(true); $("#cartClose").onclick=()=>openCart(false); $("#scrim").onclick=()=>openCart(false);
@@ -551,7 +547,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#cart").hidd
 $("#checkoutBtn").onclick=()=>{ $("#checkoutNote").hidden=false; };
 
 /* ---------- prices in copy ---------- */
-$("#printPrice").textContent=kr(PRICE.printed); $("#paperPrice").textContent=kr(PRICE.paper);
+
 
 new ResizeObserver(()=>draw()).observe($("#boardBox"));
 new ResizeObserver(()=>drawCrop()).observe($("#cropWrap"));
