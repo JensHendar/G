@@ -1,6 +1,6 @@
 # Plattifiera.se
 
-Gör pärlplattemönster från en beskrivning eller en uppladdad bild. Bilden krymps till plattans storlek och varje färg byts mot närmaste pärlfärg. Sidan visar en inköpslista per färg, låter dig måla om pärlor för hand och sparar mönstret som bild med koder.
+Ladda upp en bild och få ett pärlplattemönster. Bilden krymps till vald bredd, bakgrunden tas bort och färgerna byts mot närmaste pärlfärg. Sedan kan du beställa ett pärlpaket: exakt de pärlor som behövs (10 öre styck, med 10 % extra om du vill) och en platta skuren efter motivet, gärna med mönstret tryckt under. Varukorgen sparas i webbläsaren; någon kassa finns inte än.
 
 Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare.
 
@@ -8,7 +8,7 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 - `logo.svg` – loggan, används även som flikikon
 - `exempel/` – exempelmönster (isometrisk fotbollsarena, 58 × 58)
 
-AI-ritningen under "Beskriv" fungerar när sidan öppnas i Claude. På en vanlig webbsida görs i stället en snabbskiss från en emoji som matchar ordet.
+Priserna står i `PRICE` överst i skriptet i `index.html`.
 
 ## Publicera med GitHub Pages
 
