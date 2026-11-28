@@ -169,8 +169,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
     <section class="panel" aria-labelledby="s1">
       <div class="step"><span class="n">1</span><h2 id="s1">Välj paket och bild</h2></div>
       <fieldset class="packs" id="packs"><legend class="lbl">Paket</legend>
-        <label class="pack"><input type="radio" name="pack" value="30" checked><span class="pk-name">Litet</span><span class="pk-size">30 × 30 pärlor<br>1 platta, 15 × 15 cm</span><span class="pk-price" data-size="30"></span><span class="pk-size">allt ingår</span></label>
-        <label class="pack"><input type="radio" name="pack" value="60"><span class="pk-name">Stort</span><span class="pk-size">60 × 60 pärlor<br>4 plattor, 30 × 30 cm</span><span class="pk-price" data-size="60"></span><span class="pk-size">allt ingår</span></label>
+        <label class="pack"><input type="radio" name="pack" value="30" checked><span class="pk-name">Litet</span><span class="pk-size">30 × 30 pärlor<br>1 platta, 15 × 15 cm</span><span class="pk-price" data-size="30"></span><span class="pk-size">+ frakt</span></label>
+        <label class="pack"><input type="radio" name="pack" value="60"><span class="pk-name">Stort</span><span class="pk-size">60 × 60 pärlor<br>4 plattor, 30 × 30 cm</span><span class="pk-price" data-size="60"></span><span class="pk-size">+ frakt</span></label>
       </fieldset>
       <label class="drop" id="drop">
         <input type="file" id="file" accept="image/*">
@@ -242,6 +242,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
         <span class="lbl">Det här ingår</span>
         <ul class="incl" id="incl"></ul>
         <div class="sumrow total"><span id="sName">Pris</span><span id="sTotal"></span></div>
+        <p class="note" id="shipNote"></p>
         <button class="btn" id="addBtn" type="button">Lägg i varukorgen</button>
         <p class="added" id="added" aria-live="polite"></p>
       </aside>
@@ -253,6 +254,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 <aside class="cart" id="cart" role="dialog" aria-modal="true" aria-labelledby="cartTitle" hidden>
   <header><h2 id="cartTitle">Varukorg</h2><button class="btn ghost small" id="cartClose" type="button">Stäng</button></header>
   <ul class="cartitems" id="cartItems"></ul>
+  <div class="sumrow"><span>Paket</span><span id="cartSub"></span></div>
+  <div class="sumrow"><span>Frakt</span><span id="cartShip"></span></div>
+  <p class="note" id="freeHint"></p>
   <div class="sumrow total"><span>Totalt</span><span id="cartTotal"></span></div>
   <button class="btn" id="checkoutBtn" type="button">Gå till kassan</button>
   <p class="note" id="checkoutNote" hidden>Kassan öppnar snart. Din varukorg sparas i den här webbläsaren tills dess.</p>
@@ -264,7 +268,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 // a plate is 15 × 15 cm with 30 × 30 pegs; plates clip together
 const PLATE = 30;
 // fixed package prices, everything included
-const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 299 } };
+const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 349 } };
+const SHIPPING = 49, FREE_SHIPPING_OVER = 499;
 let pack = 30;
 const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
@@ -453,6 +458,7 @@ function refresh(){
    `${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, 10 % extra`,
    "Utskrivet mönster i skala 1:1 att lägga under plattan", "Strykpapper"].forEach(t=>{ const li=document.createElement("li"); li.textContent=t; inc.append(li); });
   $("#sName").textContent=PACKS[pack].name;
+  $("#shipNote").textContent=`Frakt ${kr(SHIPPING)} tillkommer. Fri frakt när du handlar för över ${kr(FREE_SHIPPING_OVER)}.`;
   $("#sTotal").textContent=kr(k.total);
   $("#addBtn").disabled=!k.beads; $("#added").textContent="";
 }
@@ -532,7 +538,12 @@ function renderCart(){
     li.querySelector("img").src=it.thumb; li.querySelector(".t").textContent=it.title; li.querySelector(".d").textContent=it.desc;
     li.querySelector("strong").textContent=kr(it.total); li.querySelector("button").onclick=()=>{ cart.splice(idx,1); saveCart(); };
     ul.append(li); });
-  $("#cartTotal").textContent=kr(Math.round(cart.reduce((s,i)=>s+i.total,0)*100)/100);
+  const sub=Math.round(cart.reduce((s,i)=>s+i.total,0)*100)/100, free=sub>FREE_SHIPPING_OVER, ship=!cart.length||free?0:SHIPPING;
+  $("#cartSub").textContent=kr(sub);
+  $("#cartShip").textContent=!cart.length?kr(0):free?"Fri frakt":kr(SHIPPING);
+  $("#freeHint").textContent=cart.length&&!free?`Handla för ${kr(Math.round((FREE_SHIPPING_OVER-sub+1)*100)/100)} till så blir frakten gratis.`:"";
+  $("#freeHint").hidden=!$("#freeHint").textContent;
+  $("#cartTotal").textContent=kr(sub+ship);
   $("#checkoutBtn").disabled=!cart.length;
 }
 function openCart(open){ $("#cart").hidden=!open; $("#scrim").hidden=!open; if(open) $("#cartClose").focus(); else $("#cartBtn").focus(); }

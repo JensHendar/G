@@ -3,9 +3,9 @@
 Ladda upp en bild, välj utsnitt och zoom, och få ett pärlmönster som fyller hela plattan. Välj mellan två paket:
 
 - **Litet:** 30 × 30 pärlor på 1 platta (15 × 15 cm), 199 kr
-- **Stort:** 60 × 60 pärlor på 4 ihopsatta plattor (30 × 30 cm), 299 kr
+- **Stort:** 60 × 60 pärlor på 4 ihopsatta plattor (30 × 30 cm), 349 kr
 
-Allt ingår: plattor, pärlor till varje pigg plus 10 % extra, utskrivet mönster i skala 1:1 och strykpapper. Varukorgen sparas i webbläsaren; någon kassa finns inte än. Priserna står i `PACKS` överst i skriptet i `index.html`.
+Allt ingår: plattor, pärlor till varje pigg plus 10 % extra, utskrivet mönster i skala 1:1 och strykpapper. Frakt 49 kr per beställning, fri frakt över 499 kr. Varukorgen sparas i webbläsaren; någon kassa finns inte än. Priser och frakt står i `PACKS`, `SHIPPING` och `FREE_SHIPPING_OVER` överst i skriptet i `index.html`.
 
 Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare.
 
