@@ -1,0 +1,8 @@
+## Interface: 110207, 50501, 40402, 11508
+## Title: PaddleBinds
+## Notes: Bind the extra back buttons (paddles) on a gamepad, e.g. 8BitDo Ultimate 2C
+## Author: Jens
+## Version: 1.0.0
+## SavedVariables: PaddleBindsDB
+
+PaddleBinds.lua
