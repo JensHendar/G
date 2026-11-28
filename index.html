@@ -113,6 +113,10 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .board-product { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 16px; align-items: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 .board-product canvas { width: 110px; height: 110px; }
 @media (max-width: 520px) { .board-product { grid-template-columns: 1fr; } .board-product canvas { width: 160px; height: 160px; } }
+.crop { display: flex; flex-direction: column; gap: 6px; }
+#crop { width: 100%; border-radius: 10px; cursor: grab; touch-action: none; background: var(--board); }
+#crop:active { cursor: grabbing; }
+#crop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .packs { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .packs legend { padding: 0; }
 .pack { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; position: relative; }
@@ -173,11 +177,16 @@ tfoot td { font-weight: 700; border-bottom: 0; }
         <strong id="dropTitle">Välj en bild</strong>
         <span>eller dra och släpp den här. Du kan också klistra in.</span>
       </label>
+      <div class="crop" id="cropWrap">
+        <span class="lbl">Utsnitt</span>
+        <canvas id="crop" tabindex="0" aria-label="Utsnittet av bilden. Dra rutan eller använd piltangenterna för att flytta den."></canvas>
+        <p class="note">Dra i rutan för att välja vilken del av bilden som blir pärlor. Piltangenterna fungerar också.</p>
+      </div>
       <div class="settings">
         <div>
           <div class="rangehead"><label class="lbl" for="zoom">Zooma in</label><output id="zoomOut" for="zoom">100 %</output></div>
           <input type="range" id="zoom" min="100" max="250" step="5" value="100">
-          <p class="note">Bilden beskärs till en kvadrat. Zooma in om motivet ska fylla mer av plattan.</p>
+          <p class="note">Zooma in om motivet ska fylla mer av plattan.</p>
         </div>
         <div>
           <div class="rangehead"><label class="lbl" for="maxc">Antal färger</label><output id="maxcOut" for="maxc">8</output></div>
@@ -227,7 +236,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
             <tfoot><tr><td>Pärlor totalt</td><td class="num" id="needTotal"></td><td class="num" id="packTotal"></td><td class="num" id="beadSum"></td></tr></tfoot>
           </table>
         </div>
-        <p class="note">Paketet innehåller pärlor till varje pigg på plattan. Pärlorna kostar 10 öre styck och plattorna 20 kr styck. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
+        <p class="note">Paketet innehåller pärlor till varje pigg på plattan. Pärlorna kostar 3 öre styck och plattorna 20 kr styck. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
       </div>
       <aside class="summary" aria-label="Sammanfattning">
         <label class="check"><input type="checkbox" id="spare" checked> 10 % extra pärlor ifall några tappas</label>
@@ -254,7 +263,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 
 <script>
 /* ---------- products & prices ---------- */
-const PRICE = { bead: 0.10, plate: 20, printed: 15, paper: 15 };
+const PRICE = { bead: 0.03, plate: 20, printed: 15, paper: 15 };
 // a plate is 15 × 15 cm with 30 × 30 pegs; plates clip together
 const PLATE = 30;
 const PACKS = { 30: { name: "Litet paket", plates: 1 }, 60: { name: "Stort paket", plates: 4 } };
@@ -345,14 +354,42 @@ function trim(g,w,h){
 }
 function build(){
   if(!img) return;
-  // crop to a centred square, zoomed in as chosen, and fill every peg of the board
-  const S=pack, k=Math.max(4,Math.round(360/S)), zoom=+$("#zoom").value/100;
-  const side=Math.min(img.width,img.height)/zoom, sx=(img.width-side)/2, sy=(img.height-side)/2;
+  // crop to the chosen square, zoomed in as chosen, and fill every peg of the board
+  const S=pack, k=Math.max(4,Math.round(360/S)), {side,sx,sy}=cropRect();
   const cv=document.createElement("canvas"); cv.width=cv.height=S*k;
   const c=cv.getContext("2d"); c.fillStyle="#FFFFFF"; c.fillRect(0,0,cv.width,cv.height);
   c.imageSmoothingQuality="high"; c.drawImage(img,sx,sy,side,side,0,0,cv.width,cv.height);
-  W=H=S; grid=quantize(sampleCells(cv,S,S),+$("#maxc").value); undo=[]; refresh();
+  W=H=S; grid=quantize(sampleCells(cv,S,S),+$("#maxc").value); undo=[]; refresh(); drawCrop();
 }
+
+/* ---------- crop: zoom + pan ---------- */
+let panX=.5, panY=.5;   // where the square sits within the image's spare room, 0..1
+function cropRect(){
+  const zoom=+$("#zoom").value/100, side=Math.min(img.width,img.height)/zoom;
+  return { side, sx:(img.width-side)*panX, sy:(img.height-side)*panY };
+}
+const cropCv=$("#crop");
+function drawCrop(){
+  if(!img) return;
+  const cw=Math.min($("#cropWrap").clientWidth, 400), sc=Math.min(cw/img.width, 260/img.height), w=Math.round(img.width*sc), h=Math.round(img.height*sc), dpr=window.devicePixelRatio||1;
+  cropCv.style.width=w+"px"; cropCv.style.height=h+"px"; cropCv.width=w*dpr; cropCv.height=h*dpr;
+  const c=cropCv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.drawImage(img,0,0,w,h);
+  const {side,sx,sy}=cropRect(), x=sx*sc, y=sy*sc, s=side*sc;
+  c.fillStyle="rgba(10,14,25,.55)"; c.beginPath(); c.rect(0,0,w,h); c.rect(x,y,s,s); c.fill("evenodd");
+  c.strokeStyle="#FFFFFF"; c.lineWidth=2; c.strokeRect(x+1,y+1,s-2,s-2);
+  if(pack>PLATE){ c.strokeStyle="rgba(255,255,255,.7)"; c.lineWidth=1; c.beginPath(); c.moveTo(x+s/2,y); c.lineTo(x+s/2,y+s); c.moveTo(x,y+s/2); c.lineTo(x+s,y+s/2); c.stroke(); }
+  cropCv.dataset.scale=sc;
+}
+let dragging=null;
+cropCv.addEventListener("pointerdown",e=>{ if(!img) return; dragging={x:e.clientX,y:e.clientY,px:panX,py:panY}; cropCv.setPointerCapture(e.pointerId); });
+cropCv.addEventListener("pointermove",e=>{ if(!dragging) return;
+  const sc=+cropCv.dataset.scale, {side}=cropRect(), rx=(img.width-side)*sc, ry=(img.height-side)*sc;
+  if(rx>0) panX=Math.min(1,Math.max(0,dragging.px+(e.clientX-dragging.x)/rx));
+  if(ry>0) panY=Math.min(1,Math.max(0,dragging.py+(e.clientY-dragging.y)/ry));
+  drawCrop(); rebuild(); });
+["pointerup","pointercancel"].forEach(t=>cropCv.addEventListener(t,()=>dragging=null));
+cropCv.addEventListener("keydown",e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!d) return;
+  e.preventDefault(); panX=Math.min(1,Math.max(0,panX+d[0]*.05)); panY=Math.min(1,Math.max(0,panY+d[1]*.05)); drawCrop(); rebuild(); });
 
 /* ---------- board rendering ---------- */
 const cv=$("#board"), ctx=cv.getContext("2d");
@@ -445,8 +482,8 @@ function loadFile(file){
   const r=new FileReader();
   r.onload=()=>{ const im=new Image(); im.onload=()=>{
       img=im; imgName=file.name.replace(/\.[^.]+$/,"") || "Min bild";
-      $("#thumb").src=r.result; $("#thumb").hidden=false; $("#dropTitle").textContent="Byt bild";
-      build(); setStatus("Klart. Justera bredd och färger tills du är nöjd, och beställ sedan paketet nedan.");
+      $("#dropTitle").textContent="Byt bild"; panX=panY=.5;
+      build(); setStatus("Klart. Flytta utsnittet, zooma och välj antal färger tills du är nöjd. Beställ sedan paketet nedan.");
     }; im.onerror=()=>setStatus("Bilden kunde inte läsas. Prova en annan fil.", true); im.src=r.result; };
   r.readAsDataURL(file);
 }
@@ -517,6 +554,7 @@ $("#checkoutBtn").onclick=()=>{ $("#checkoutNote").hidden=false; };
 $("#printPrice").textContent=kr(PRICE.printed); $("#paperPrice").textContent=kr(PRICE.paper);
 
 new ResizeObserver(()=>draw()).observe($("#boardBox"));
+new ResizeObserver(()=>drawCrop()).observe($("#cropWrap"));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 
