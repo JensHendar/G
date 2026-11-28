@@ -1,6 +1,11 @@
 # Plattifiera.se
 
-Ladda upp en bild och få ett pärlplattemönster. Bilden krymps till vald bredd, bakgrunden tas bort och färgerna byts mot närmaste pärlfärg. Sedan kan du beställa ett pärlpaket: exakt de pärlor som behövs (10 öre styck, med 10 % extra om du vill) och en platta i rätt storlek. Sidan föreslår den minsta standardplattan motivet får plats på: liten 15 × 15, stor 29 × 29 eller flera stora ihopsatta. Ett utskrivet mönster att lägga under plattan finns som tillval. Varukorgen sparas i webbläsaren; någon kassa finns inte än.
+Ladda upp en bild och få ett pärlmönster som fyller hela plattan. Välj mellan två paket:
+
+- **Litet:** 30 × 30 pärlor på 1 platta (15 × 15 cm), från 110 kr
+- **Stort:** 60 × 60 pärlor på 4 ihopsatta plattor (30 × 30 cm), från 440 kr
+
+Plattorna kostar 20 kr styck och pärlorna 10 öre styck. Tillval: 10 % extra pärlor, utskrivet mönster att lägga under plattan och strykpapper. Varukorgen sparas i webbläsaren; någon kassa finns inte än. Priserna står i `PRICE` och `PACKS` överst i skriptet i `index.html`.
 
 Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare.
 
@@ -8,7 +13,6 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 - `logo.svg` – loggan, används även som flikikon
 - `exempel/` – exempelmönster (isometrisk fotbollsarena, 58 × 58)
 
-Priserna står i `PRICE` överst i skriptet i `index.html`.
 
 ## Publicera med GitHub Pages
 
