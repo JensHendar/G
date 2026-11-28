@@ -11,7 +11,9 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 
 - `index.html` – själva sidan
 - `logo.svg` – loggan, används även som flikikon
-- `exempel/` – exempelmönster (isometrisk fotbollsarena, 58 × 58)
+- `exempel/` – exempelmönster (isometrisk fotbollsarena) och en exempelutskrift för stora paketet (4 × A4)
+
+Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med ett A4 per platta, platsmarkering, räknelinjer var 5:e pigg, en 10 cm kontrollinje och färglista per platta. Skriv ut i 100 %.
 
 
 ## Publicera med GitHub Pages

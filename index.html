@@ -208,7 +208,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
         <label class="check"><input type="checkbox" id="symbols"> Visa färgkoder</label>
         <div class="row">
           <button class="btn ghost small" id="undoBtn" type="button">Ångra</button>
-          <button class="btn ghost small" id="saveBtn" type="button">Spara mönstret som bild</button>
+          <button class="btn ghost small" id="saveBtn" type="button">Spara som bild</button>
+          <button class="btn small" id="pdfBtn" type="button">Utskrift A4, en per platta</button>
         </div>
       </div>
       <details class="edit">
@@ -262,6 +263,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
   <p class="note" id="checkoutNote" hidden>Kassan öppnar snart. Din varukorg sparas i den här webbläsaren tills dess.</p>
 </aside>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 /* ---------- products & prices ---------- */
 
@@ -525,6 +527,66 @@ async function exportPng(){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 $("#saveBtn").onclick=exportPng;
+
+/* ---------- print: one A4 per plate, true 1:1 scale (5 mm per peg) ---------- */
+const POS = { 1: ["hela plattan"], 4: ["uppe till vänster", "uppe till höger", "nere till vänster", "nere till höger"] };
+async function saveFile(blob, filename, okMsg){
+  const dl=await downloadsP;
+  if(dl){ try{ await dl.save({filename, data:blob}); setStatus(okMsg); }catch(e){ if(e?.code!=="dismissed") setStatus("Filen kunde inte sparas här.", true); } return; }
+  if(window.claude?.use){ setStatus("Det går inte att spara filer i den här vyn.", true); return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); setStatus(okMsg);
+}
+function exportPdf(){
+  if(!window.jspdf){ setStatus("Utskriften kunde inte laddas. Kontrollera internetanslutningen och försök igen.", true); return; }
+  const doc=new window.jspdf.jsPDF({unit:"mm", format:"a4"}), P=PEG_MM, cols=W/PLATE, rows=H/PLATE, n=cols*rows;
+  const X0=30, Y0=42;                                   // plate origin on the page (150 × 150 mm)
+  for(let py=0;py<rows;py++)for(let px=0;px<cols;px++){
+    const idx=py*cols+px; if(idx) doc.addPage();
+    // header
+    doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(29,35,49);
+    doc.text(`Platta ${idx+1} av ${n}`, 15, 18);
+    doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(92,101,120);
+    doc.text(`${imgName} · ${W} × ${H} pärlor · ${n>1?POS[4][idx]:"hela motivet"}`, 15, 24);
+    doc.text("plattifiera.se", 195, 18, {align:"right"});
+    // position map
+    if(n>1){ const m=6, mx=195-cols*m, my=21;
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){ const on=r===py&&c===px;
+        doc.setDrawColor(43,84,214); doc.setFillColor(...(on?[43,84,214]:[230,236,253])); doc.rect(mx+c*m, my+r*m, m-.8, m-.8, "FD"); } }
+    // plate outline and bead pattern
+    doc.setDrawColor(195,204,219); doc.setLineWidth(.3); doc.rect(X0, Y0, PLATE*P, PLATE*P);
+    const counts=new Map();
+    for(let y=0;y<PLATE;y++)for(let x=0;x<PLATE;x++){
+      const gx=px*PLATE+x, gy=py*PLATE+y, i=grid[gy*W+gx], cx=X0+(x+.5)*P, cy=Y0+(y+.5)*P;
+      if(i<0){ doc.setFillColor(195,204,219); doc.circle(cx,cy,.4,"F"); continue; }
+      const pl=PALETTE[i]; counts.set(i,(counts.get(i)||0)+1);
+      doc.setFillColor(...pl.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(cx,cy,2.25,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(6.5); doc.setTextColor(...(lum(pl.rgb)>150?[30,31,34]:[255,255,255]));
+      doc.text(pl.key, cx, cy+.8, {align:"center"});
+    }
+    // counting guides every 5 pegs, plus numbers along the edges
+    doc.setDrawColor(43,84,214); doc.setLineWidth(.15);
+    for(let k=5;k<PLATE;k+=5){ doc.line(X0+k*P, Y0, X0+k*P, Y0+PLATE*P); doc.line(X0, Y0+k*P, X0+PLATE*P, Y0+k*P); }
+    doc.setFont("helvetica","normal"); doc.setFontSize(6); doc.setTextColor(92,101,120);
+    for(let k=5;k<=PLATE;k+=5){ doc.text(String(k), X0+(k-.5)*P, Y0-1.5, {align:"center"}); doc.text(String(k), X0-1.5, Y0+(k-.5)*P+.8, {align:"right"}); }
+    // scale check: a 10 cm bar
+    const by=Y0+PLATE*P+9; doc.setDrawColor(29,35,49); doc.setLineWidth(.4);
+    doc.line(X0, by, X0+100, by); doc.line(X0, by-2, X0, by+2); doc.line(X0+100, by-2, X0+100, by+2);
+    doc.setFontSize(8.5); doc.setTextColor(29,35,49);
+    doc.text("Denna linje ska vara exakt 10 cm. Skriv ut i 100 % (verklig storlek), inte anpassat till sidan.", X0, by+5);
+    // colours on this plate
+    doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("Färger på den här plattan", 15, by+15);
+    const list=[...counts.entries()].sort((a,b)=>b[1]-a[1]), cw=60;
+    list.forEach(([i,c],k)=>{ const pl=PALETTE[i], lx=15+(k%3)*cw, ly=by+22+Math.floor(k/3)*6.5;
+      doc.setFillColor(...pl.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(lx+2,ly-1.2,2,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(29,35,49); doc.text(pl.key, lx+6, ly);
+      doc.setFont("helvetica","normal"); doc.text(`${pl.n} ${pl.name}`, lx+11, ly); doc.text(String(c), lx+cw-6, ly, {align:"right"}); });
+    if(n>1){ doc.setFontSize(8); doc.setTextColor(92,101,120);
+      doc.text("Lägg arket under plattan med texten uppåt. Sätt ihop plattorna enligt rutan uppe till höger.", 15, 287); }
+  }
+  const name=(imgName||"plattifiera").toLowerCase().replace(/[^a-z0-9åäö]+/g,"-").replace(/^-|-$/g,"");
+  saveFile(doc.output("blob"), `${name}-utskrift-${n}xA4.pdf`, `Utskriften är sparad: ${n} ${n>1?"sidor":"sida"} A4.`);
+}
+$("#pdfBtn").onclick=exportPdf;
 
 /* ---------- cart (kept in this browser until checkout exists) ---------- */
 let cart=[]; try{ cart=JSON.parse(localStorage.getItem("plattifiera-cart")||"[]"); }catch{}
