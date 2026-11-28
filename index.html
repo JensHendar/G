@@ -110,8 +110,14 @@ td .dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; 
   background: radial-gradient(circle, var(--surface) 0 22%, transparent 24%), var(--c); box-shadow: 0 0 0 1px var(--line); }
 td .code { color: var(--muted); font-weight: 600; margin-right: 6px; }
 tfoot td { font-weight: 700; border-bottom: 0; }
-.board-product { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
-.board-product canvas { width: 84px; height: 84px; }
+.board-product { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 16px; align-items: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.board-product canvas { width: 110px; height: 110px; }
+.boardopts { border: 0; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.boardopts label { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 8px; align-items: center; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.boardopts label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.boardopts input { accent-color: var(--accent); margin: 0; }
+.boardopts .tag { font-size: 12px; font-weight: 600; color: var(--ok); margin-left: 6px; }
+.boardopts .pr { font-weight: 600; font-variant-numeric: tabular-nums; }
 .board-product h3 { font: 600 16px var(--font-body); margin: 0; }
 .summary { background: var(--bg); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .sumrow { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
@@ -142,7 +148,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
     </div>
     <button class="cartbtn" id="cartBtn" type="button" aria-haspopup="dialog">Varukorg <span class="badge" id="cartCount">0</span></button>
   </header>
-  <p class="lede">Ladda upp en bild så gör vi om den till ett pärlmönster. Sedan beställer du precis de pärlor som behövs och en platta i exakt rätt storlek för motivet.</p>
+  <p class="lede">Ladda upp en bild så gör vi om den till ett pärlmönster. Sedan beställer du precis de pärlor som behövs och en platta i rätt storlek för motivet.</p>
 
   <div class="layout">
     <section class="panel" aria-labelledby="s1">
@@ -195,11 +201,12 @@ tfoot td { font-weight: 700; border-bottom: 0; }
     <div class="kitgrid">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
         <div class="board-product">
-          <canvas id="boardThumb" width="168" height="168" aria-hidden="true"></canvas>
+          <canvas id="boardThumb" width="220" height="220" aria-hidden="true"></canvas>
           <div>
-            <h3 id="boardName">Skräddarsydd platta</h3>
+            <h3>Platta i rätt storlek</h3>
             <p class="note" id="boardDesc"></p>
-            <label class="check" style="margin-top:8px"><input type="checkbox" id="printed" checked> <span>Mönstret tryckt under plattan, så du ser var varje pärla ska sitta (+<span id="printPrice"></span>)</span></label>
+            <fieldset class="boardopts" id="boardOpts"><legend class="lbl">Välj platta</legend></fieldset>
+            <label class="check"><input type="checkbox" id="printed" checked> <span>Utskrivet mönster i skala 1:1 att lägga under plattan (+<span id="printPrice"></span>)</span></label>
           </div>
         </div>
         <div class="tablewrap">
@@ -236,7 +243,20 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 
 <script>
 /* ---------- products & prices ---------- */
-const PRICE = { bead: 0.10, boardBase: 19, boardPerPeg: 0.04, printed: 25, paper: 15 };
+const PRICE = { bead: 0.10, printed: 15, paper: 15 };
+// standard midi pegboards; large ones clip together side by side
+const BOARDS = [
+  { id: "small", name: "Liten fyrkantig platta", w: 15, h: 15, n: 1, price: 25 },
+  { id: "1x1", name: "Stor fyrkantig platta", w: 29, h: 29, n: 1, price: 49 },
+  { id: "2x1", name: "2 stora plattor ihopsatta", w: 58, h: 29, n: 2, price: 98 },
+  { id: "2x2", name: "4 stora plattor ihopsatta", w: 58, h: 58, n: 4, price: 196 },
+  { id: "3x2", name: "6 stora plattor ihopsatta", w: 87, h: 58, n: 6, price: 294 },
+  { id: "3x3", name: "9 stora plattor ihopsatta", w: 87, h: 87, n: 9, price: 441 },
+];
+let boardId = null;
+function fitting(){ return BOARDS.filter(b=>(W<=b.w&&H<=b.h)||(W<=b.h&&H<=b.w)); }
+function chosenBoard(){ const f=fitting(); let b=f.find(x=>x.id===boardId); if(!b){ b=f[0]; boardId=b?.id; } return b; }
+function boardDims(b){ return (W<=b.w&&H<=b.h) ? [b.w,b.h] : [b.h,b.w]; }
 const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
 const roundKr = n => Math.round(n);
@@ -331,7 +351,7 @@ function build(){
   if($("#outline").checked) g=addOutline(g,pw,ph);
   const t=trim(g,pw,ph);
   if(!t){ setStatus("Hela bilden försvann med bakgrunden. Stäng av Ta bort bakgrunden och försök igen.", true); return; }
-  W=t.w; H=t.h; grid=t.g; undo=[]; refresh();
+  W=t.w; H=t.h; grid=t.g; undo=[]; boardId=null; refresh();
 }
 
 /* ---------- board rendering ---------- */
@@ -362,9 +382,20 @@ function draw(){
   cv.style.width=cell*W+"px"; cv.style.height=cell*H+"px"; cv.width=cell*W*dpr; cv.height=cell*H*dpr;
   ctx.setTransform(dpr,0,0,dpr,0,0); paintBoard(ctx, cell, themeOpts($("#symbols").checked));
   // product thumbnail
-  const t=$("#boardThumb"), tc=t.getContext("2d"), s=Math.min(t.width/W, t.height/H);
+  drawBoardThumb();
+}
+function drawBoardThumb(){
+  const b=chosenBoard(); if(!b) return;
+  const [bw,bh]=boardDims(b), t=$("#boardThumb"), tc=t.getContext("2d"), s=Math.min(t.width/bw, t.height/bh);
+  const ox=(t.width-s*bw)/2, oy=(t.height-s*bh)/2, mx=Math.floor((bw-W)/2), my=Math.floor((bh-H)/2);
   tc.setTransform(1,0,0,1,0,0); tc.clearRect(0,0,t.width,t.height);
-  tc.translate((t.width-s*W)/2,(t.height-s*H)/2); paintBoard(tc, s, {...themeOpts(false), symbols:false});
+  tc.fillStyle=css("--board"); tc.fillRect(ox,oy,s*bw,s*bh);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const gx=x-mx, gy=y-my, i=(gx>=0&&gy>=0&&gx<W&&gy<H)?grid[gy*W+gx]:-1, cx=ox+(x+.5)*s, cy=oy+(y+.5)*s;
+    tc.fillStyle=i<0?css("--peg"):PALETTE[i].hex; tc.beginPath(); tc.arc(cx,cy,i<0?Math.max(.5,s*.14):s*.48,0,7); tc.fill(); }
+  tc.strokeStyle=css("--accent"); tc.lineWidth=1.5;
+  for(let x=29;x<bw;x+=29){ tc.beginPath(); tc.moveTo(ox+x*s,oy); tc.lineTo(ox+x*s,oy+bh*s); tc.stroke(); }
+  for(let y=29;y<bh;y+=29){ tc.beginPath(); tc.moveTo(ox,oy+y*s); tc.lineTo(ox+bw*s,oy+y*s); tc.stroke(); }
 }
 function counts(){ const m=new Map(); grid.forEach(i=>{ if(i>=0) m.set(i,(m.get(i)||0)+1); }); return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
 
@@ -373,29 +404,37 @@ function kit(){
   const spare=$("#spare").checked, list=counts();
   const lines=list.map(([i,n])=>({i, need:n, qty: spare ? Math.ceil(n*1.1) : n}));
   const beads=lines.reduce((s,l)=>s+l.qty,0), need=lines.reduce((s,l)=>s+l.need,0);
-  const boardPrice=roundKr(PRICE.boardBase + W*H*PRICE.boardPerPeg) + ($("#printed").checked ? PRICE.printed : 0);
+  const board=chosenBoard(), boardPrice=(board?board.price:0) + ($("#printed").checked ? PRICE.printed : 0);
   const beadPrice=Math.round(beads*PRICE.bead*100)/100;
   const paper=$("#paper").checked ? PRICE.paper : 0;
-  return {lines, beads, need, beadPrice, boardPrice, paper, total: Math.round((beadPrice+boardPrice+paper)*100)/100};
+  return {lines, beads, need, beadPrice, board, boardPrice, paper, total: Math.round((beadPrice+boardPrice+paper)*100)/100};
 }
 function refresh(){
   draw();
   const k=kit(), cm=v=>(v*PEG_MM/10).toLocaleString("sv-SE",{maximumFractionDigits:1});
   $("#stats").textContent=`${W} × ${H} pärlor · ${k.lines.length} färger`;
   $("#sizeNote").textContent=`Färdig platta: ${cm(W)} × ${cm(H)} cm.`;
-  $("#boardName").textContent=`Skräddarsydd platta ${W} × ${H}`;
-  $("#boardDesc").textContent=`${W*H} piggar, ${cm(W)} × ${cm(H)} cm. Skuren efter ditt motiv, så inga piggar blir över.`;
+  $("#boardDesc").textContent = k.board
+    ? `Motivet är ${W} × ${H} pärlor (${cm(W)} × ${cm(H)} cm). Vi föreslår den minsta platta det får plats på.`
+    : `Motivet är ${W} × ${H} pärlor, större än våra plattor. Minska bredden i steg 1.`;
+  const fs=$("#boardOpts"); fs.querySelectorAll("label").forEach(l=>l.remove());
+  fitting().slice(0,3).forEach((b,i)=>{ const [bw,bh]=boardDims(b), l=document.createElement("label");
+    l.innerHTML=`<input type="radio" name="board"><span><span class="bn"></span><span class="tag"></span><br><span class="note"></span></span><span class="pr"></span>`;
+    const inp=l.querySelector("input"); inp.value=b.id; inp.checked=b.id===boardId; inp.onchange=()=>{ boardId=b.id; refresh(); };
+    l.querySelector(".bn").textContent=b.name; l.querySelector(".tag").textContent=i===0?"Passar bäst":"";
+    l.querySelector(".note").textContent=`${bw} × ${bh} piggar, ${cm(bw)} × ${cm(bh)} cm`; l.querySelector(".pr").textContent=kr(b.price);
+    fs.append(l); });
   const tb=$("#beadRows"); tb.innerHTML="";
   for(const l of k.lines){ const p=PALETTE[l.i], tr=document.createElement("tr");
     tr.innerHTML=`<td><span class="dot" style="--c:${p.hex}"></span><span class="code">${p.key}</span>${p.n} ${p.name}</td><td class="num">${l.need}</td><td class="num">${l.qty}</td><td class="num">${kr(Math.round(l.qty*PRICE.bead*100)/100)}</td>`;
     tb.append(tr); }
   $("#needTotal").textContent=k.need; $("#packTotal").textContent=k.beads; $("#beadSum").textContent=kr(k.beadPrice);
   $("#sBeads").textContent=`${kr(k.beadPrice)}`;
-  $("#sBoardLbl").textContent=`Platta ${W} × ${H}${$("#printed").checked?" med tryck":""}`;
+  $("#sBoardLbl").textContent=(k.board?k.board.name:"Platta")+($("#printed").checked?" + mönsterark":"");
   $("#sBoard").textContent=kr(k.boardPrice);
   $("#sPaperRow").hidden=!k.paper; $("#sPaper").textContent=kr(k.paper);
   $("#sTotal").textContent=kr(k.total);
-  $("#addBtn").disabled=!k.beads; $("#added").textContent="";
+  $("#addBtn").disabled=!k.beads || !k.board; $("#added").textContent="";
 }
 
 /* ---------- editing ---------- */
@@ -480,7 +519,7 @@ function openCart(open){ $("#cart").hidden=!open; $("#scrim").hidden=!open; if(o
 $("#addBtn").onclick=()=>{
   const k=kit(), t=document.createElement("canvas"), s=Math.max(2,Math.floor(112/Math.max(W,H))); t.width=s*W; t.height=s*H;
   paintBoard(t.getContext("2d"), s, {board:"#E6EBF3", peg:"#C3CCDB", guide:"", symbols:false});
-  cart.push({ title:`Pärlpaket: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, platta ${W} × ${H}${$("#printed").checked?" med tryck":""}${k.paper?", strykpapper":""}`, total:k.total, thumb:t.toDataURL() });
+  cart.push({ title:`Pärlpaket: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.board.name.toLowerCase()}${$("#printed").checked?", mönsterark":""}${k.paper?", strykpapper":""}`, total:k.total, thumb:t.toDataURL() });
   saveCart(); $("#added").textContent="Tillagt i varukorgen.";
 };
 $("#cartBtn").onclick=()=>openCart(true); $("#cartClose").onclick=()=>openCart(false); $("#scrim").onclick=()=>openCart(false);

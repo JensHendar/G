@@ -1,6 +1,6 @@
 # Plattifiera.se
 
-Ladda upp en bild och få ett pärlplattemönster. Bilden krymps till vald bredd, bakgrunden tas bort och färgerna byts mot närmaste pärlfärg. Sedan kan du beställa ett pärlpaket: exakt de pärlor som behövs (10 öre styck, med 10 % extra om du vill) och en platta skuren efter motivet, gärna med mönstret tryckt under. Varukorgen sparas i webbläsaren; någon kassa finns inte än.
+Ladda upp en bild och få ett pärlplattemönster. Bilden krymps till vald bredd, bakgrunden tas bort och färgerna byts mot närmaste pärlfärg. Sedan kan du beställa ett pärlpaket: exakt de pärlor som behövs (10 öre styck, med 10 % extra om du vill) och en platta i rätt storlek. Sidan föreslår den minsta standardplattan motivet får plats på: liten 15 × 15, stor 29 × 29 eller flera stora ihopsatta. Ett utskrivet mönster att lägga under plattan finns som tillval. Varukorgen sparas i webbläsaren; någon kassa finns inte än.
 
 Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare.
 
