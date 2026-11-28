@@ -16,6 +16,18 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med ett A4 per platta, platsmarkering, räknelinjer var 5:e pigg, en 10 cm kontrollinje och färglista per platta. Skriv ut i 100 %.
 
 
+## Kassa, ordrar och admin
+
+- **Kassa:** kunden fyller i namn, adress, e-post och mobil, godkänner köpvillkoren och bekräftar att ångerrätten inte gäller (personligt tillverkad vara). Ordern sparas och kunden får ett ordernummer (PL-1001 …) och en Swish-QR med förifyllt nummer, belopp och meddelande. På mobil visas uppgifterna med kopieringsknappar.
+- **Orderlagring:** Google Kalkylark + Apps Script, se [`backend/README.md`](backend/README.md). Utan `apiUrl` i `config.js` körs kassan i demoläge och inget sparas.
+- **Admin:** `admin.html`. Logga in med `ADMIN_KEY`. Ordrar med status, sök och filter, markera betald/packad/skickad (kunden får mejl), fraktnummer, anteckningar, packlista per paket, A4-utskrift och en samlad plocklista för betalda ordrar.
+- **Juridik:** `villkor.html` (köpvillkor, företagsuppgifter, ångerrätt, reklamation) och `integritet.html` (GDPR). Låt någon som kan konsumenträtt läsa igenom dem innan lansering.
+
+### Innan ni tar emot riktiga ordrar
+1. Byt `swishNumber` i `config.js` (och `SWISH_NUMBER` i Apps Script) från det påhittade 1234567890 till ert riktiga Swish-nummer för handel.
+2. Testa att QR-koden öppnar Swish med rätt belopp och meddelande, med en riktig telefon och en liten testorder.
+3. Se till att e-postadressen hej@plattifiera.se finns, eller byt den i villkor.html och integritet.html.
+
 ## Publicera med GitHub Pages
 
 Settings → Pages → Deploy from a branch → välj gren och `/ (root)`. För egen domän: skriv `plattifiera.se` under Custom domain och lägg A-poster mot 185.199.108.153–185.199.111.153 hos domänleverantören.

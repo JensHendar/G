@@ -1,4 +1,4 @@
-<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="logo.svg" type="image/svg+xml"></head><body><title>Plattifiera</title>
+<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="logo.svg" type="image/svg+xml"><script src="config.js"></script></head><body><title>Plattifiera</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap">
@@ -140,11 +140,30 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .added { color: var(--ok); font-weight: 600; font-size: 14px; margin: 0; min-height: 1.4em; }
 
 /* cart drawer */
-.cart { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100%); background: var(--surface); border-left: 1px solid var(--line);
+.cart { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100%); background: var(--surface); border-left: 1px solid var(--line);
   box-shadow: -12px 0 40px rgba(0,0,0,.18); z-index: 20; display: flex; flex-direction: column;
   padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) 20px; gap: 14px; }
 .cart header { margin: 0; }
 .cart h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; }
+.view { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field label { font-size: 13px; font-weight: 600; }
+.field input { font: 15px var(--font-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; width: 100%; }
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.fieldrow { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 10px; }
+.view a { color: var(--accent); }
+.paylede { font-size: 16px; margin: 0; }
+.payorder { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+.payorder strong { font: 600 22px var(--font-display); letter-spacing: .02em; }
+.qr { align-self: center; background: #FFFFFF; padding: 10px; border-radius: 12px; line-height: 0; }
+.qr svg, .qr img { width: 220px; height: 220px; }
+@media (pointer: coarse) { .qr, .qrnote { display: none; } }
+.paydl { margin: 0; display: grid; gap: 6px; }
+.paydl div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.paydl dt { color: var(--muted); }
+.paydl dd { margin: 0; font-weight: 600; display: flex; gap: 10px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.warnnote { color: var(--warn); }
 .cartitems { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .cartitems li { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 56px minmax(0,1fr) auto; gap: 12px; align-items: center; }
 .cartitems img { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: var(--board); }
@@ -152,6 +171,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .cartitems .d { font-size: 13px; color: var(--muted); }
 .linkbtn { border: 0; background: none; color: var(--muted); font: 13px var(--font-body); text-decoration: underline; cursor: pointer; padding: 0; }
 .scrim { position: fixed; inset: 0; background: rgba(10,14,25,.35); z-index: 19; }
+footer.site { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 13px; color: var(--muted); }
+footer.site strong { color: var(--ink); }
+footer.site a { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -249,21 +271,65 @@ tfoot td { font-weight: 700; border-bottom: 0; }
       </aside>
     </div>
   </section>
+
+  <footer class="site">
+    <div><strong>Hendar Ventures AB</strong><br>Org.nr 559503-1773<br>Enbärsvägen 28, 448 37 Floda</div>
+    <div><a href="villkor.html">Köpvillkor</a><br><a href="integritet.html">Integritetspolicy</a><br><a href="villkor.html#kontakt">Kontakt</a></div>
+    <div>Betala med Swish. Frakt 49 kr, fri frakt över 499 kr.<br>Varning: innehåller smådelar. Ej för barn under 3 år.</div>
+  </footer>
 </div>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="cart" id="cart" role="dialog" aria-modal="true" aria-labelledby="cartTitle" hidden>
   <header><h2 id="cartTitle">Varukorg</h2><button class="btn ghost small" id="cartClose" type="button">Stäng</button></header>
-  <ul class="cartitems" id="cartItems"></ul>
-  <div class="sumrow"><span>Paket</span><span id="cartSub"></span></div>
-  <div class="sumrow"><span>Frakt</span><span id="cartShip"></span></div>
-  <p class="note" id="freeHint"></p>
-  <div class="sumrow total"><span>Totalt</span><span id="cartTotal"></span></div>
-  <button class="btn" id="checkoutBtn" type="button">Gå till kassan</button>
-  <p class="note" id="checkoutNote" hidden>Kassan öppnar snart. Din varukorg sparas i den här webbläsaren tills dess.</p>
+
+  <div class="view" id="viewCart">
+    <ul class="cartitems" id="cartItems"></ul>
+    <div class="sumrow"><span>Paket</span><span id="cartSub"></span></div>
+    <div class="sumrow"><span>Frakt</span><span id="cartShip"></span></div>
+    <p class="note" id="freeHint"></p>
+    <div class="sumrow total"><span>Totalt</span><span id="cartTotal"></span></div>
+    <button class="btn" id="checkoutBtn" type="button">Gå till kassan</button>
+  </div>
+
+  <form class="view" id="viewCheckout" hidden novalidate>
+    <div class="field"><label for="cName">Namn</label><input id="cName" name="name" autocomplete="name" required></div>
+    <div class="field"><label for="cEmail">E-post</label><input id="cEmail" name="email" type="email" autocomplete="email" required></div>
+    <div class="field"><label for="cPhone">Mobilnummer</label><input id="cPhone" name="phone" type="tel" autocomplete="tel" required></div>
+    <div class="field"><label for="cAddress">Gatuadress</label><input id="cAddress" name="address" autocomplete="street-address" required></div>
+    <div class="fieldrow">
+      <div class="field"><label for="cZip">Postnummer</label><input id="cZip" name="zip" inputmode="numeric" autocomplete="postal-code" required></div>
+      <div class="field"><label for="cCity">Ort</label><input id="cCity" name="city" autocomplete="address-level2" required></div>
+    </div>
+    <div class="sumrow total"><span>Att betala</span><span id="coTotal"></span></div>
+    <label class="check"><input type="checkbox" id="cTerms" required> <span>Jag har läst och godkänner <a href="villkor.html" target="_blank">köpvillkoren</a>.</span></label>
+    <label class="check"><input type="checkbox" id="cWithdraw" required> <span>Jag förstår att pärlpaketet tillverkas efter mitt eget mönster och att <strong>ångerrätten därför inte gäller</strong> (2 kap. 11 § 3 distansavtalslagen). Fel på varan omfattas fortfarande av reklamationsrätten.</span></label>
+    <p class="note">Vi behandlar dina uppgifter enligt vår <a href="integritet.html" target="_blank">integritetspolicy</a>. Din bild skickas aldrig till oss, bara det färdiga mönstret.</p>
+    <p class="status" id="coStatus" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn ghost" id="coBack" type="button">Tillbaka</button>
+      <button class="btn" id="coSubmit" type="submit" style="flex:1">Beställ och betala med Swish</button>
+    </div>
+  </form>
+
+  <div class="view" id="viewPay" hidden>
+    <p class="paylede">Tack för din beställning! Betala med Swish så skickar vi paketet.</p>
+    <div class="payorder"><span class="lbl">Ordernummer</span><strong id="payId"></strong></div>
+    <div class="qr" id="payQr" aria-label="Swish-QR-kod med förifyllt belopp och meddelande"></div>
+    <p class="note qrnote">Öppna Swish i mobilen, välj Skanna och rikta kameran mot koden. Belopp och meddelande är redan ifyllda.</p>
+    <dl class="paydl">
+      <div><dt>Swish-nummer</dt><dd><span id="paySwish"></span><button class="linkbtn" type="button" data-copy="paySwishRaw">Kopiera</button></dd></div>
+      <div><dt>Belopp</dt><dd><span id="payAmount"></span><button class="linkbtn" type="button" data-copy="payAmountRaw">Kopiera</button></dd></div>
+      <div><dt>Meddelande</dt><dd><span id="payMsg"></span><button class="linkbtn" type="button" data-copy="payMsgRaw">Kopiera</button></dd></div>
+    </dl>
+    <p class="note">Skriv ordernumret som meddelande, annars kan vi inte koppla betalningen till din beställning. Betala inom 3 dagar, annars makuleras ordern. En bekräftelse har skickats till <span id="payEmail"></span>.</p>
+    <p class="note warnnote" id="demoNote" hidden>Demoläge: beställningen har inte sparats och inget ska betalas. Butiken är inte kopplad till orderlagringen än.</p>
+    <button class="btn ghost" id="payDone" type="button">Klar</button>
+  </div>
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
 /* ---------- products & prices ---------- */
 
@@ -272,6 +338,8 @@ const PLATE = 30;
 // fixed package prices, everything included
 const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 349 } };
 const SHIPPING = 49, FREE_SHIPPING_OVER = 499;
+// shop settings; config.js (next to this page) overrides these on the live site
+const CFG = Object.assign({ apiUrl: "", swishNumber: "1234567890" }, window.PLATTIFIERA_CONFIG || {});
 let pack = 30;
 const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
@@ -612,12 +680,63 @@ function openCart(open){ $("#cart").hidden=!open; $("#scrim").hidden=!open; if(o
 $("#addBtn").onclick=()=>{
   const k=kit(), t=document.createElement("canvas"), s=Math.max(2,Math.floor(112/Math.max(W,H))); t.width=s*W; t.height=s*H;
   paintBoard(t.getContext("2d"), s, {board:"#E6EBF3", peg:"#C3CCDB", guide:"", symbols:false});
-  cart.push({ title:`${PACKS[pack].name}: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}, mönster och strykpapper`, total:k.total, thumb:t.toDataURL() });
+  cart.push({ size:pack, name:imgName, grid:Array.from(grid,i=>i<0?".":PALETTE[i].key).join(""), title:`${PACKS[pack].name}: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}, mönster och strykpapper`, total:k.total, thumb:t.toDataURL() });
   saveCart(); $("#added").textContent="Tillagt i varukorgen.";
 };
 $("#cartBtn").onclick=()=>openCart(true); $("#cartClose").onclick=()=>openCart(false); $("#scrim").onclick=()=>openCart(false);
 document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#cart").hidden) openCart(false); });
-$("#checkoutBtn").onclick=()=>{ $("#checkoutNote").hidden=false; };
+/* ---------- checkout: order is stored, then paid by Swish to our number ---------- */
+function showView(v){ ["Cart","Checkout","Pay"].forEach(n=>$("#view"+n).hidden=n!==v);
+  $("#cartTitle").textContent={Cart:"Varukorg",Checkout:"Kassa",Pay:"Betala med Swish"}[v]; }
+function cartTotals(){ const sub=cart.reduce((s,i)=>s+i.total,0), ship=sub>FREE_SHIPPING_OVER?0:SHIPPING; return {sub, ship, total:sub+ship}; }
+$("#checkoutBtn").onclick=()=>{
+  if(cart.some(i=>!i.grid)){ cart=cart.filter(i=>i.grid); saveCart(); alertCart("Några äldre paket saknade mönster och togs bort. Lägg till dem igen."); return; }
+  const t=cartTotals(); $("#coTotal").textContent=kr(t.total)+(t.ship?` (varav frakt ${kr(t.ship)})`:" (fri frakt)");
+  try{ const saved=JSON.parse(localStorage.getItem("plattifiera-customer")||"{}"); for(const [k,v] of Object.entries(saved)){ const el=$("#viewCheckout").elements[k]; if(el&&!el.value) el.value=v; } }catch{}
+  $("#coStatus").textContent=""; showView("Checkout"); $("#cName").focus();
+};
+function alertCart(msg){ $("#freeHint").hidden=false; $("#freeHint").textContent=msg; }
+$("#coBack").onclick=()=>showView("Cart");
+const fmtSwish=n=>n.replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/,"$1 $2 $3 $4");
+$("#viewCheckout").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const f=e.target, st=$("#coStatus"); st.classList.remove("err");
+  let bad=null;
+  for(const el of f.querySelectorAll("input[required]")){
+    const ok = el.type==="checkbox" ? el.checked : el.type==="email" ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.value.trim()) : el.value.trim().length>1;
+    el.setAttribute("aria-invalid", String(!ok)); if(!ok && !bad) bad=el; }
+  if(bad){ st.textContent = bad.type==="checkbox" ? "Bocka i båda rutorna för att kunna beställa." : "Fyll i alla fält. Kontrollera att e-postadressen stämmer."; st.classList.add("err"); bad.focus(); return; }
+  const customer={ name:f.name.value.trim(), email:f.email.value.trim(), phone:f.phone.value.trim(), address:f.address.value.trim(), zip:f.zip.value.trim(), city:f.city.value.trim() };
+  try{ localStorage.setItem("plattifiera-customer", JSON.stringify(customer)); }catch{}
+  const t=cartTotals(), items=cart.map(i=>({size:i.size, name:i.name, grid:i.grid}));
+  const btn=$("#coSubmit"); btn.disabled=true; st.textContent="Skickar beställningen…";
+  let order;
+  try{
+    if(!CFG.apiUrl) order={ orderId:"DEMO-"+String(Date.now()).slice(-4), total:t.total, demo:true };
+    else {
+      // text/plain keeps this a simple request, which Google Apps Script accepts without a CORS preflight
+      const res=await fetch(CFG.apiUrl,{ method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({action:"createOrder", customer, items, acceptedTerms:true, acceptedNoWithdrawal:true}) });
+      order=await res.json(); if(!order.ok) throw new Error(order.error||"Okänt fel");
+    }
+  }catch(err){ st.textContent="Beställningen gick inte att skicka. Kontrollera anslutningen och försök igen. Inget har dragits."; st.classList.add("err"); btn.disabled=false; return; }
+  btn.disabled=false; st.textContent="";
+  showPayment(order, customer.email);
+  cart=[]; saveCart();
+});
+function showPayment(order, email){
+  const amount=Math.round(order.total*100)/100, num=String(CFG.swishNumber).replace(/\D/g,"");
+  $("#payId").textContent=order.orderId; $("#paySwish").textContent=fmtSwish(num); $("#payAmount").textContent=kr(amount); $("#payMsg").textContent=order.orderId;
+  $("#payEmail").textContent=email; $("#demoNote").hidden=!order.demo;
+  const raw={paySwishRaw:num, payAmountRaw:String(amount).replace(".",","), payMsgRaw:order.orderId};
+  document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{ const v=raw[b.dataset.copy];
+    try{ await navigator.clipboard.writeText(v); b.textContent="Kopierat"; setTimeout(()=>b.textContent="Kopiera",1500); }catch{ b.textContent=v; } });
+  // Swish prefilled QR: C<number>;<amount>;<message>;<locked fields> (0 = nothing editable)
+  const box=$("#payQr"); box.innerHTML="";
+  if(window.qrcode){ const q=window.qrcode(0,"M"); q.addData(`C${num};${amount};${order.orderId};0`); q.make(); box.innerHTML=q.createSvgTag({cellSize:5, margin:2, scalable:true}); }
+  else box.textContent="QR-koden kunde inte laddas. Använd uppgifterna nedan.";
+  showView("Pay");
+}
+$("#payDone").onclick=()=>{ openCart(false); showView("Cart"); };
 
 /* ---------- prices in copy ---------- */
 

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Plattifiera Admin</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap">
+<script src="config.js"></script>
+<style>
+/* Layout: order list on the left, the selected order's details on the right; stacks on phones. */
+:root {
+  --bg: #F2F4F8; --surface: #FFFFFF; --ink: #1D2331; --muted: #5C6578; --line: #DCE1EA;
+  --accent: #2B54D6; --accent-ink: #FFFFFF; --accent-soft: #E6ECFD; --board: #E6EBF3; --peg: #C3CCDB;
+  --wait: #B4471B; --wait-bg: #FCEBDD; --paid: #1F7A45; --paid-bg: #DDF3E5; --packed: #6E4C9A; --packed-bg: #EEE6F8;
+  --sent: #2B54D6; --sent-bg: #E6ECFD; --void: #5C6578; --void-bg: #ECEEF2;
+  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141B; --surface: #191E28; --ink: #E7EBF3; --muted: #9AA3B6; --line: #2A3141; --accent: #7D96FF; --accent-ink: #0E1220; --accent-soft: #232B45;
+  --board: #232A39; --peg: #3A4560; --wait: #F0956A; --wait-bg: #3A2418; --paid: #6FD08F; --paid-bg: #17321F; --packed: #C3A8EC; --packed-bg: #2C2140;
+  --sent: #9DB0FF; --sent-bg: #232B45; --void: #9AA3B6; --void-bg: #262C38; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11141B; --surface: #191E28; --ink: #E7EBF3; --muted: #9AA3B6; --line: #2A3141; --accent: #7D96FF; --accent-ink: #0E1220; --accent-soft: #232B45;
+  --board: #232A39; --peg: #3A4560; --wait: #F0956A; --wait-bg: #3A2418; --paid: #6FD08F; --paid-bg: #17321F; --packed: #C3A8EC; --packed-bg: #2C2140;
+  --sent: #9DB0FF; --sent-bg: #232B45; --void: #9AA3B6; --void-bg: #262C38; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 20px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+h1 { font: 600 28px var(--font-display); margin: 0; }
+h1 span { color: var(--accent); font-weight: 500; }
+h2 { font: 600 20px var(--font-display); margin: 0; }
+h3 { font: 600 15px var(--font-body); margin: 0; }
+.btn { border: 0; background: var(--accent); color: var(--accent-ink); font: 600 14px var(--font-body); padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn:disabled { opacity: .5; cursor: progress; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .orders button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { font: 14px var(--font-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; min-width: 0; }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.err { color: var(--wait); }
+.login { max-width: 420px; margin: 10vh auto; display: flex; flex-direction: column; gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.stat .v { font: 600 24px var(--font-display); font-variant-numeric: tabular-nums; }
+.stat .l { color: var(--muted); font-size: 13px; }
+.layout { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters input { flex: 1; min-width: 160px; }
+.orders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow-y: auto; }
+.orders button { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.orders button[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.orders .id { font-weight: 700; font-variant-numeric: tabular-nums; }
+.orders .who { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orders .sum { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.s-wait { color: var(--wait); background: var(--wait-bg); } .s-paid { color: var(--paid); background: var(--paid-bg); }
+.s-packed { color: var(--packed); background: var(--packed-bg); } .s-sent { color: var(--sent); background: var(--sent-bg); } .s-void { color: var(--void); background: var(--void-bg); }
+.detail { display: flex; flex-direction: column; gap: 16px; }
+.dhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+dl { margin: 0; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 12px; font-size: 14px; }
+dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.item { display: grid; grid-template-columns: 160px minmax(0,1fr); gap: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 560px) { .item { grid-template-columns: 1fr; } }
+.item canvas { width: 160px; height: 160px; border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td.num, th.num { text-align: right; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; box-shadow: 0 0 0 1px var(--line); }
+.tablewrap { overflow-x: auto; }
+.banner { background: var(--wait-bg); color: var(--wait); border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
+.empty { color: var(--muted); padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Plattifiera <span>admin</span></h1>
+    <div class="actions" id="topActions" hidden>
+      <button class="btn ghost" id="refresh" type="button">Uppdatera</button>
+      <button class="btn ghost" id="logout" type="button">Logga ut</button>
+    </div>
+  </header>
+
+  <form class="panel login" id="login">
+    <h2>Logga in</h2>
+    <label for="key" class="note">Admin-nyckeln är den du satte som ADMIN_KEY i Apps Script.</label>
+    <input id="key" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Logga in</button>
+    <p class="note err" id="loginErr" aria-live="polite"></p>
+  </form>
+
+  <main id="app" hidden>
+    <div class="banner" id="demoBanner" hidden>Exempeldata: butiken är inte kopplad till orderlagringen än. Lägg in Apps Script-adressen i config.js.</div>
+    <div class="stats" id="stats"></div>
+    <div class="layout">
+      <section class="panel">
+        <div class="filters">
+          <input id="q" type="search" placeholder="Sök ordernummer, namn, e-post" aria-label="Sök">
+          <select id="f" aria-label="Filtrera på status">
+            <option value="">Alla aktiva</option>
+            <option>Väntar på betalning</option><option>Betald</option><option>Packad</option><option>Skickad</option><option>Makulerad</option>
+            <option value="*">Alla, även makulerade</option>
+          </select>
+        </div>
+        <ul class="orders" id="orders"></ul>
+      </section>
+      <section class="panel detail" id="detail"><p class="empty">Välj en order i listan.</p></section>
+    </div>
+    <section class="panel" style="margin-top:16px">
+      <div class="dhead"><h2>Att packa</h2><span class="note">Pärlor för alla betalda ordrar som inte är packade, inklusive 10 % extra</span></div>
+      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Färg</th><th class="num">Ordrar</th><th class="num">Pärlor</th></tr></thead><tbody id="pick"></tbody></table></div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const CFG = Object.assign({ apiUrl: "", swishNumber: "1234567890" }, window.PLATTIFIERA_CONFIG || {});
+const PACKS = { 30: { name: "Litet paket", plates: 1 }, 60: { name: "Stort paket", plates: 4 } };
+const PLATE = 30, PEG_MM = 5;
+const STATUS_CLASS = { "Väntar på betalning": "s-wait", "Betald": "s-paid", "Packad": "s-packed", "Skickad": "s-sent", "Makulerad": "s-void" };
+const PALETTE = [
+  ["01","Vit","#F1F1EE"],["02","Krämvit","#F0E6BE"],["03","Gul","#F2C200"],["43","Pastellgul","#F5EB8C"],
+  ["04","Orange","#EE6A2B"],["05","Röd","#C8282E"],["22","Mörkröd","#8E1F2A"],["44","Pastellröd","#F3857B"],
+  ["06","Rosa","#EE95B4"],["48","Pastellrosa","#E3A8D6"],["29","Cerise","#C93A72"],["07","Lila","#6E4C9A"],
+  ["45","Pastellila","#AC97D3"],["08","Blå","#2B4EA2"],["09","Ljusblå","#3D86CF"],["46","Pastellblå","#8FB8E8"],
+  ["31","Turkos","#3FAFC0"],["10","Grön","#1F7A45"],["11","Ljusgrön","#5DBB63"],["47","Pastellgrön","#A3DCA6"],
+  ["28","Mörkgrön","#2A4535"],["12","Brun","#5A3A28"],["21","Ljusbrun","#A0663A"],["27","Beige","#E2BE8F"],
+  ["26","Hudfärg","#F0B9A2"],["20","Rödbrun","#7E3326"],["70","Ljusgrå","#BFC3C6"],["17","Grå","#868B8E"],
+  ["71","Mörkgrå","#4B4F55"],["18","Svart","#1E1F22"]
+].map(([n,name,hex],i)=>({ n, name, hex, rgb:[1,3,5].map(o=>parseInt(hex.slice(o,o+2),16)), key:"ABCDEFGHJKLMNPQRSTUVWXYZ234567"[i] }));
+const BYKEY = Object.fromEntries(PALETTE.map(p=>[p.key,p]));
+const $ = s => document.querySelector(s);
+const kr = n => new Intl.NumberFormat("sv-SE",{style:"currency",currency:"SEK",maximumFractionDigits:2}).format(n);
+const dt = iso => { const d=new Date(iso); return isNaN(d) ? iso : d.toLocaleString("sv-SE",{dateStyle:"short",timeStyle:"short"}); };
+const lum = ([r,g,b]) => 0.299*r+0.587*g+0.114*b;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let KEY = ""; try { KEY = sessionStorage.getItem("plattifiera-admin") || ""; } catch {}
+let orders = [], selected = null, demo = !CFG.apiUrl;
+
+async function api(body){
+  const res = await fetch(CFG.apiUrl, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({ ...body, key: KEY }) });
+  const data = await res.json(); if(!data.ok) throw new Error(data.error || "Okänt fel"); return data;
+}
+
+/* ---------- example data when the shop is not connected yet ---------- */
+function demoOrders(){
+  const heart=(S)=>{ let g=""; for(let y=0;y<S;y++)for(let x=0;x<S;x++){ const u=(x-S/2+.5)/(S*.32), v=-(y-S/2)/(S*.32)+.25;
+    const h=Math.pow(u*u+v*v-1,3)-u*u*v*v*v<0; g+= h ? (x<S/2&&y<S*.45?"H":"F") : "Q"; } return g; };
+  const now=Date.now(), mk=(id,st,name,city,size,h,tr="")=>({ orderId:id, created:new Date(now-h*3600e3).toISOString(), status:st, name, email:name.split(" ")[0].toLowerCase()+"@exempel.se",
+    phone:"070-000 00 00", address:"Exempelgatan 1", zip:"123 45", city, packs:PACKS[size].name, subtotal:size===30?199:349, shipping:size===30?49:49, total:(size===30?199:349)+49,
+    items:[{size,name:"Exempelhjärta",grid:heart(size),price:size===30?199:349}], tracking:tr, note:"", updated:"" });
+  return [mk("PL-1004","Väntar på betalning","Exempel Andersson","Lerum",30,2), mk("PL-1003","Betald","Exempel Berg","Alingsås",60,20),
+          mk("PL-1002","Packad","Exempel Carlsson","Göteborg",30,40), mk("PL-1001","Skickad","Exempel Dahl","Floda",60,70,"00340434161234567890")];
+}
+
+/* ---------- login & loading ---------- */
+async function load(){
+  $("#refresh").disabled = true;
+  try {
+    if(demo) orders = orders.length ? orders : demoOrders();
+    else orders = (await api({ action:"adminList" })).orders;
+    $("#login").hidden = true; $("#app").hidden = false; $("#topActions").hidden = false; $("#demoBanner").hidden = !demo;
+    render();
+  } catch(e) {
+    $("#login").hidden = false; $("#app").hidden = true; $("#topActions").hidden = true;
+    $("#loginErr").textContent = e.message === "Fel admin-nyckel" ? "Fel admin-nyckel. Försök igen." : "Kunde inte hämta ordrar: " + e.message;
+  } finally { $("#refresh").disabled = false; }
+}
+$("#login").addEventListener("submit", e => { e.preventDefault(); KEY = $("#key").value.trim(); try { sessionStorage.setItem("plattifiera-admin", KEY); } catch {} load(); });
+$("#logout").onclick = () => { KEY=""; try { sessionStorage.removeItem("plattifiera-admin"); } catch {} location.reload(); };
+$("#refresh").onclick = load;
+$("#q").oninput = renderList; $("#f").onchange = renderList;
+
+/* ---------- rendering ---------- */
+function pill(st){ return `<span class="pill ${STATUS_CLASS[st]||""}">${st}</span>`; }
+function esc(s){ return String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function render(){ renderStats(); renderList(); renderDetail(); renderPick(); }
+function renderStats(){
+  const by = s => orders.filter(o=>o.status===s), paidish = orders.filter(o=>["Betald","Packad","Skickad"].includes(o.status));
+  const tiles = [
+    [by("Väntar på betalning").length, "Väntar på betalning"],
+    [by("Betald").length, "Betalda, att packa"],
+    [by("Packad").length, "Packade, att skicka"],
+    [kr(paidish.reduce((s,o)=>s+o.total,0)), "Intäkter, betalda ordrar"],
+  ];
+  $("#stats").innerHTML = tiles.map(([v,l])=>`<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+}
+function renderList(){
+  const q = $("#q").value.trim().toLowerCase(), f = $("#f").value;
+  const list = orders.filter(o => (f==="*" || (f ? o.status===f : o.status!=="Makulerad")) &&
+    (!q || [o.orderId,o.name,o.email].some(v=>String(v).toLowerCase().includes(q))));
+  const ul = $("#orders"); ul.innerHTML = "";
+  if(!list.length){ ul.innerHTML = `<li class="empty">Inga ordrar ${q||f?"matchar":"ännu"}.</li>`; return; }
+  for(const o of list){
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button" aria-current="${o.orderId===selected}"><span class="id">${esc(o.orderId)}</span><span class="sum">${kr(o.total)}</span>
+      <span class="who">${esc(o.name)} · ${esc(o.packs)} · ${dt(o.created)}</span><span>${pill(o.status)}</span></button>`;
+    li.querySelector("button").onclick = () => { selected = o.orderId; renderList(); renderDetail(); };
+    ul.append(li);
+  }
+}
+function beadCounts(item){ const m=new Map(); for(const ch of item.grid){ if(BYKEY[ch]) m.set(ch,(m.get(ch)||0)+1); } return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
+function renderDetail(){
+  const box = $("#detail"), o = orders.find(x=>x.orderId===selected);
+  if(!o){ box.innerHTML = `<p class="empty">Välj en order i listan.</p>`; return; }
+  const next = { "Väntar på betalning":"Betald", "Betald":"Packad", "Packad":"Skickad" }[o.status];
+  box.innerHTML = `
+    <div class="dhead"><h2>${esc(o.orderId)}</h2>${pill(o.status)}</div>
+    <div class="cols">
+      <div><h3>Kund och leverans</h3><dl>
+        <dt>Namn</dt><dd>${esc(o.name)}</dd><dt>Adress</dt><dd>${esc(o.address)}<br>${esc(o.zip)} ${esc(o.city)}</dd>
+        <dt>E-post</dt><dd>${esc(o.email)}</dd><dt>Telefon</dt><dd>${esc(o.phone)}</dd></dl></div>
+      <div><h3>Betalning</h3><dl>
+        <dt>Varor</dt><dd>${kr(o.subtotal)}</dd><dt>Frakt</dt><dd>${o.shipping?kr(o.shipping):"Fri frakt"}</dd><dt>Totalt</dt><dd><strong>${kr(o.total)}</strong></dd>
+        <dt>Swish-meddelande</dt><dd>${esc(o.orderId)}</dd><dt>Skapad</dt><dd>${dt(o.created)}</dd></dl></div>
+    </div>
+    <div class="actions">
+      ${next ? `<button class="btn" type="button" data-status="${next}">Markera som ${next.toLowerCase()}</button>` : ""}
+      <label class="note" for="tracking">Fraktnummer</label><input id="tracking" value="${esc(o.tracking)}" style="min-width:180px">
+      ${o.status!=="Makulerad" && o.status!=="Skickad" ? `<button class="btn ghost" type="button" data-status="Makulerad">Makulera</button>` : ""}
+    </div>
+    <div><label class="note" for="note">Intern anteckning</label><textarea id="note" rows="2" style="width:100%">${esc(o.note)}</textarea>
+      <button class="btn ghost" id="saveNote" type="button" style="margin-top:6px">Spara fraktnummer och anteckning</button> <span class="note" id="saveMsg" aria-live="polite"></span></div>
+    <div id="items"></div>`;
+  box.querySelectorAll("[data-status]").forEach(b => b.onclick = () => update(o, { status: b.dataset.status, tracking: $("#tracking").value, note: $("#note").value }));
+  $("#saveNote").onclick = () => update(o, { tracking: $("#tracking").value, note: $("#note").value });
+  const items = $("#items");
+  o.items.forEach((it, n) => {
+    const d = document.createElement("div"); d.className = "item";
+    const rows = beadCounts(it).map(([k,c])=>{ const p=BYKEY[k]; return `<tr><td><span class="dot" style="background:${p.hex}"></span>${p.key} · ${p.n} ${p.name}</td><td class="num">${c}</td><td class="num"><strong>${Math.ceil(c*1.1)}</strong></td></tr>`; }).join("");
+    d.innerHTML = `<canvas width="320" height="320" aria-label="Mönster"></canvas>
+      <div><div class="dhead"><h3>${n+1}. ${esc(PACKS[it.size].name)}: ${esc(it.name)}</h3><button class="btn" type="button">Utskrift A4 (${PACKS[it.size].plates} ${PACKS[it.size].plates>1?"sidor":"sida"})</button></div>
+      <p class="note">${it.size} × ${it.size} pärlor, ${PACKS[it.size].plates} ${PACKS[it.size].plates>1?"plattor":"platta"}, mönsterark och strykpapper.</p>
+      <div class="tablewrap"><table><thead><tr><th>Packlista</th><th class="num">Mönster</th><th class="num">Packa</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    drawGrid(d.querySelector("canvas"), it);
+    d.querySelector("button").onclick = () => exportPdf(o, it);
+    items.append(d);
+  });
+}
+function renderPick(){
+  const m = new Map();
+  for(const o of orders.filter(o=>o.status==="Betald")) for(const it of o.items) for(const [k,c] of beadCounts(it)){
+    const e = m.get(k) || { c:0, orders:new Set() }; e.c += Math.ceil(c*1.1); e.orders.add(o.orderId); m.set(k, e); }
+  const rows = [...m.entries()].sort((a,b)=>b[1].c-a[1].c).map(([k,e])=>{ const p=BYKEY[k];
+    return `<tr><td><span class="dot" style="background:${p.hex}"></span>${p.n} ${p.name}</td><td class="num">${e.orders.size}</td><td class="num"><strong>${e.c.toLocaleString("sv-SE")}</strong></td></tr>`; });
+  $("#pick").innerHTML = rows.join("") || `<tr><td colspan="3" class="empty">Inga betalda ordrar väntar på packning.</td></tr>`;
+}
+function drawGrid(cv, it){
+  const c = cv.getContext("2d"), S = it.size, s = cv.width/S;
+  c.fillStyle = css("--board"); c.fillRect(0,0,cv.width,cv.height);
+  for(let i=0;i<S*S;i++){ const p = BYKEY[it.grid[i]], x=(i%S+.5)*s, y=(Math.floor(i/S)+.5)*s;
+    c.fillStyle = p ? p.hex : css("--peg"); c.beginPath(); c.arc(x,y,p?s*.48:s*.12,0,7); c.fill(); }
+  c.strokeStyle = css("--accent"); c.lineWidth = 2;
+  for(let k=PLATE;k<S;k+=PLATE){ c.beginPath(); c.moveTo(k*s,0); c.lineTo(k*s,cv.height); c.moveTo(0,k*s); c.lineTo(cv.width,k*s); c.stroke(); }
+}
+async function update(o, patch){
+  $("#saveMsg") && ($("#saveMsg").textContent = "Sparar…");
+  try {
+    if(demo) Object.assign(o, Object.fromEntries(Object.entries(patch).filter(([,v])=>v!=null)), { updated:new Date().toISOString() });
+    else Object.assign(o, (await api({ action:"adminUpdate", orderId:o.orderId, ...patch })).order);
+    render(); $("#saveMsg").textContent = patch.status ? `Status: ${o.status}.${demo?"":" Kunden har fått ett mejl om det behövs."}` : "Sparat.";
+  } catch(e) { $("#saveMsg").textContent = "Kunde inte spara: " + e.message; }
+}
+
+/* ---------- print: one A4 per plate, 1:1 ---------- */
+const POS = ["uppe till vänster", "uppe till höger", "nere till vänster", "nere till höger"];
+function exportPdf(o, it){
+  if(!window.jspdf){ alertMsg("PDF-biblioteket kunde inte laddas."); return; }
+  const doc = new window.jspdf.jsPDF({unit:"mm", format:"a4"}), P = PEG_MM, S = it.size, cols = S/PLATE, n = cols*cols, X0 = 30, Y0 = 42;
+  for(let py=0;py<cols;py++)for(let px=0;px<cols;px++){
+    const idx = py*cols+px; if(idx) doc.addPage();
+    doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(29,35,49); doc.text(`Platta ${idx+1} av ${n}`, 15, 18);
+    doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(92,101,120);
+    doc.text(`${o.orderId} · ${it.name} · ${S} × ${S} pärlor · ${n>1?POS[idx]:"hela motivet"}`, 15, 24); doc.text("plattifiera.se", 195, 18, {align:"right"});
+    if(n>1){ const m=6, mx=195-cols*m, my=21; for(let r=0;r<cols;r++)for(let c=0;c<cols;c++){ const on=r===py&&c===px;
+      doc.setDrawColor(43,84,214); doc.setFillColor(...(on?[43,84,214]:[230,236,253])); doc.rect(mx+c*m, my+r*m, m-.8, m-.8, "FD"); } }
+    doc.setDrawColor(195,204,219); doc.setLineWidth(.3); doc.rect(X0, Y0, PLATE*P, PLATE*P);
+    const counts = new Map();
+    for(let y=0;y<PLATE;y++)for(let x=0;x<PLATE;x++){
+      const ch = it.grid[(py*PLATE+y)*S + px*PLATE+x], p = BYKEY[ch], cx = X0+(x+.5)*P, cy = Y0+(y+.5)*P;
+      if(!p){ doc.setFillColor(195,204,219); doc.circle(cx,cy,.4,"F"); continue; }
+      counts.set(ch,(counts.get(ch)||0)+1);
+      doc.setFillColor(...p.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(cx,cy,2.25,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(6.5); doc.setTextColor(...(lum(p.rgb)>150?[30,31,34]:[255,255,255])); doc.text(p.key, cx, cy+.8, {align:"center"});
+    }
+    doc.setDrawColor(43,84,214); doc.setLineWidth(.15);
+    for(let k=5;k<PLATE;k+=5){ doc.line(X0+k*P, Y0, X0+k*P, Y0+PLATE*P); doc.line(X0, Y0+k*P, X0+PLATE*P, Y0+k*P); }
+    doc.setFont("helvetica","normal"); doc.setFontSize(6); doc.setTextColor(92,101,120);
+    for(let k=5;k<=PLATE;k+=5){ doc.text(String(k), X0+(k-.5)*P, Y0-1.5, {align:"center"}); doc.text(String(k), X0-1.5, Y0+(k-.5)*P+.8, {align:"right"}); }
+    const by = Y0+PLATE*P+9; doc.setDrawColor(29,35,49); doc.setLineWidth(.4);
+    doc.line(X0, by, X0+100, by); doc.line(X0, by-2, X0, by+2); doc.line(X0+100, by-2, X0+100, by+2);
+    doc.setFontSize(8.5); doc.setTextColor(29,35,49); doc.text("Denna linje ska vara exakt 10 cm. Skriv ut i 100 % (verklig storlek), inte anpassat till sidan.", X0, by+5);
+    doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("Färger på den här plattan", 15, by+15);
+    [...counts.entries()].sort((a,b)=>b[1]-a[1]).forEach(([ch,c],k)=>{ const p=BYKEY[ch], lx=15+(k%3)*60, ly=by+22+Math.floor(k/3)*6.5;
+      doc.setFillColor(...p.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(lx+2,ly-1.2,2,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(29,35,49); doc.text(p.key, lx+6, ly);
+      doc.setFont("helvetica","normal"); doc.text(`${p.n} ${p.name}`, lx+11, ly); doc.text(String(c), lx+54, ly, {align:"right"}); });
+    if(n>1){ doc.setFontSize(8); doc.setTextColor(92,101,120); doc.text("Lägg arket under plattan med texten uppåt. Sätt ihop plattorna enligt rutan uppe till höger.", 15, 287); }
+  }
+  doc.save(`${o.orderId}-${it.size}x${it.size}.pdf`);
+}
+function alertMsg(m){ const s=$("#saveMsg"); if(s) s.textContent=m; }
+
+if(demo || KEY) load();
+</script>
+</body>
+</html>
