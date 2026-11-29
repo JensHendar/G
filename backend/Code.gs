@@ -160,9 +160,7 @@ function adminUpdate(req) {
 
 const SITE = 'https://plattifiera.se';
 const C = { bg: '#F2F4F8', card: '#FFFFFF', ink: '#1D2331', muted: '#5C6578', line: '#DCE1EA', accent: '#2B54D6', soft: '#E6ECFD', ok: '#1F7A45', okSoft: '#DDF3E5' };
-const BEAD_HEX = ['#F1F1EE','#F0E6BE','#F2C200','#F5EB8C','#EE6A2B','#C8282E','#8E1F2A','#F3857B','#EE95B4','#E3A8D6','#C93A72','#6E4C9A',
-  '#AC97D3','#2B4EA2','#3D86CF','#8FB8E8','#3FAFC0','#1F7A45','#5DBB63','#A3DCA6','#2A4535','#5A3A28','#A0663A','#E2BE8F',
-  '#F0B9A2','#7E3326','#BFC3C6','#868B8E','#4B4F55','#1E1F22'];
+const BEAD_HEX = ['#F1F1EE','#F0E6BE','#F2C200','#F5EB8C','#EE6A2B','#C8282E','#9E2A33','#F3857B','#EE95B4','#66292F','#B9395E','#6E4C9A','#B07A3E','#2B4EA2','#3D86CF','#44A8D8','#5BB0C6','#1F7A45','#49AE89','#A3DCA6','#2A4535','#5A3A28','#A0663A','#E2BE8F','#E8A899','#7E3326','#B8BCBD','#868B8E','#4B4F55','#1E1F22'];  // same order as the shop's palette (keys A–Z, 2–7)
 
 function kr(n) { return (Math.round(n * 100) / 100).toString().replace('.', ',') + ' kr'; }
 function swishFmt(n) { return String(n).replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4'); }

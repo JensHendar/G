@@ -284,7 +284,7 @@ footer.site a { color: var(--ink); }
             <tfoot><tr><td>Pärlor totalt</td><td class="num" id="needTotal"></td><td class="num" id="packTotal"></td></tr></tfoot>
           </table>
         </div>
-        <p class="note">Paketet innehåller pärlor till hela mönstret plus 10 % extra ifall några tappas. Tomma piggar får inga pärlor. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
+        <p class="note">Paketet innehåller pärlor till hela mönstret plus 10 % extra ifall några tappas. Tomma piggar får inga pärlor. Färgnumren är Hamas midi-nummer (5 mm pärlor).</p>
       </div>
       <aside class="summary" aria-label="Sammanfattning">
         <span class="lbl">Det här ingår</span>
@@ -386,14 +386,15 @@ const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
 const kr2 = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.round(n*100)/100);
 
-const PALETTE = [
-  ["01","Vit","#F1F1EE"],["02","Krämvit","#F0E6BE"],["03","Gul","#F2C200"],["43","Pastellgul","#F5EB8C"],
-  ["04","Orange","#EE6A2B"],["05","Röd","#C8282E"],["22","Mörkröd","#8E1F2A"],["44","Pastellröd","#F3857B"],
-  ["06","Rosa","#EE95B4"],["48","Pastellrosa","#E3A8D6"],["29","Cerise","#C93A72"],["07","Lila","#6E4C9A"],
-  ["45","Pastellila","#AC97D3"],["08","Blå","#2B4EA2"],["09","Ljusblå","#3D86CF"],["46","Pastellblå","#8FB8E8"],
-  ["31","Turkos","#3FAFC0"],["10","Grön","#1F7A45"],["11","Ljusgrön","#5DBB63"],["47","Pastellgrön","#A3DCA6"],
+const PALETTE = // Hama midi colours we stock (numbers are Hama colour numbers; hex values are approximations)
+[
+  ["01","Vit","#F1F1EE"],["02","Creme","#F0E6BE"],["03","Gul","#F2C200"],["43","Pastellgul","#F5EB8C"],
+  ["04","Orange","#EE6A2B"],["05","Röd","#C8282E"],["22","Mörkröd","#9E2A33"],["44","Pastellröd","#F3857B"],
+  ["06","Rosa","#EE95B4"],["30","Burgundy","#66292F"],["29","Vinröd","#B9395E"],["07","Lila","#6E4C9A"],
+  ["60","Nallebrun","#B07A3E"],["08","Blå","#2B4EA2"],["09","Ljusblå","#3D86CF"],["49","Azurblå","#44A8D8"],
+  ["31","Turkos","#5BB0C6"],["10","Grön","#1F7A45"],["11","Ljusgrön","#49AE89"],["47","Pastellgrön","#A3DCA6"],
   ["28","Mörkgrön","#2A4535"],["12","Brun","#5A3A28"],["21","Ljusbrun","#A0663A"],["27","Beige","#E2BE8F"],
-  ["26","Hudfärg","#F0B9A2"],["20","Rödbrun","#7E3326"],["70","Ljusgrå","#BFC3C6"],["17","Grå","#868B8E"],
+  ["26","Hudfärg","#E8A899"],["20","Rödbrun","#7E3326"],["70","Ljusgrå","#B8BCBD"],["17","Grå","#868B8E"],
   ["71","Mörkgrå","#4B4F55"],["18","Svart","#1E1F22"]
 ].map(([n,name,hex],i)=>{ const rgb=[1,3,5].map(o=>parseInt(hex.slice(o,o+2),16)); return {n,name,hex,rgb,key:"ABCDEFGHJKLMNPQRSTUVWXYZ234567"[i],lab:rgbToLab(...rgb)}; });
 const BLACK = PALETTE.findIndex(p=>p.name==="Svart");
