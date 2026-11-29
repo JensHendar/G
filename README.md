@@ -1,6 +1,6 @@
 # Plattifiera.se
 
-Ladda upp en bild, välj utsnitt och zoom, och få ett pärlmönster som fyller hela plattan. Välj mellan två paket:
+Ladda upp en bild, välj utsnitt och storlek, och få ett pärlmönster för plattan. Långsmala bilder kan antingen fylla plattan (beskärs) eller visas hela med tomma piggar runt om. Välj mellan två paket:
 
 - **Litet:** 30 × 30 pärlor på 1 platta (15 × 15 cm), 199 kr
 - **Stort:** 60 × 60 pärlor på 4 ihopsatta plattor (30 × 30 cm), 349 kr

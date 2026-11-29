@@ -185,7 +185,7 @@ footer.site a { color: var(--ink); }
     </div>
     <button class="cartbtn" id="cartBtn" type="button" aria-haspopup="dialog">Varukorg <span class="badge" id="cartCount">0</span></button>
   </header>
-  <p class="lede">Ladda upp en bild så gör vi om den till ett pärlmönster som fyller hela plattan. Sedan beställer du ett paket med plattor och alla pärlor du behöver.</p>
+  <p class="lede">Ladda upp en bild så gör vi om den till ett pärlmönster för plattan. Sedan beställer du ett paket med plattor och alla pärlor du behöver.</p>
 
   <div class="layout">
     <section class="panel" aria-labelledby="s1">
@@ -207,9 +207,13 @@ footer.site a { color: var(--ink); }
       </div>
       <div class="settings">
         <div>
-          <div class="rangehead"><label class="lbl" for="zoom">Zooma in</label><output id="zoomOut" for="zoom">100 %</output></div>
-          <input type="range" id="zoom" min="100" max="250" step="5" value="100">
-          <p class="note">Zooma in om motivet ska fylla mer av plattan.</p>
+          <div class="rangehead"><label class="lbl" for="zoom">Storlek på motivet</label><output id="zoomOut" for="zoom">Fyller plattan</output></div>
+          <input type="range" id="zoom" min="100" max="250" step="1" value="100">
+          <div class="row" style="margin-top:8px">
+            <button class="btn ghost small" id="fitBtn" type="button">Hela bilden</button>
+            <button class="btn ghost small" id="fillBtn" type="button">Fyll plattan</button>
+          </div>
+          <p class="note" id="zoomNote" style="margin-top:6px">Fyll plattan beskär bilden. Hela bilden får plats, och piggarna runt om lämnas tomma.</p>
         </div>
         <div>
           <div class="rangehead"><label class="lbl" for="maxc">Antal färger</label><output id="maxcOut" for="maxc">8</output></div>
@@ -259,7 +263,7 @@ footer.site a { color: var(--ink); }
             <tfoot><tr><td>Pärlor totalt</td><td class="num" id="needTotal"></td><td class="num" id="packTotal"></td></tr></tfoot>
           </table>
         </div>
-        <p class="note">Paketet innehåller pärlor till varje pigg på plattan plus 10 % extra ifall några tappas. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
+        <p class="note">Paketet innehåller pärlor till hela mönstret plus 10 % extra ifall några tappas. Tomma piggar får inga pärlor. Färgnumren motsvarar ungefär vanliga midi-pärlor (5 mm).</p>
       </div>
       <aside class="summary" aria-label="Sammanfattning">
         <span class="lbl">Det här ingår</span>
@@ -430,8 +434,9 @@ function build(){
   // crop to the chosen square, zoomed in as chosen, and fill every peg of the board
   const S=pack, k=Math.max(4,Math.round(360/S)), {side,sx,sy}=cropRect();
   const cv=document.createElement("canvas"); cv.width=cv.height=S*k;
-  const c=cv.getContext("2d"); c.fillStyle="#FFFFFF"; c.fillRect(0,0,cv.width,cv.height);
-  c.imageSmoothingQuality="high"; c.drawImage(img,sx,sy,side,side,0,0,cv.width,cv.height);
+  // draw the whole image placed under the square; anything outside the image stays transparent = empty pegs
+  const c=cv.getContext("2d"), sc=cv.width/side; c.imageSmoothingQuality="high";
+  c.drawImage(img, -sx*sc, -sy*sc, img.width*sc, img.height*sc);
   W=H=S; grid=quantize(sampleCells(cv,S,S),+$("#maxc").value); undo=[]; refresh(); drawCrop();
 }
 
@@ -444,10 +449,13 @@ function cropRect(){
 const cropCv=$("#crop");
 function drawCrop(){
   if(!img) return;
-  const cw=Math.min($("#cropWrap").clientWidth, 400), sc=Math.min(cw/img.width, 260/img.height), w=Math.round(img.width*sc), h=Math.round(img.height*sc), dpr=window.devicePixelRatio||1;
+  // the preview covers both the image and the square, which can stick out past a long, narrow image
+  const {side,sx,sy}=cropRect(), ux=Math.min(0,sx), uy=Math.min(0,sy), uw=Math.max(img.width,sx+side)-ux, uh=Math.max(img.height,sy+side)-uy;
+  const cw=Math.min($("#cropWrap").clientWidth, 400), sc=Math.min(cw/uw, 260/uh), w=Math.round(uw*sc), h=Math.round(uh*sc), dpr=window.devicePixelRatio||1;
   cropCv.style.width=w+"px"; cropCv.style.height=h+"px"; cropCv.width=w*dpr; cropCv.height=h*dpr;
-  const c=cropCv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.drawImage(img,0,0,w,h);
-  const {side,sx,sy}=cropRect(), x=sx*sc, y=sy*sc, s=side*sc;
+  const c=cropCv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+  c.drawImage(img,-ux*sc,-uy*sc,img.width*sc,img.height*sc);
+  const x=(sx-ux)*sc, y=(sy-uy)*sc, s=side*sc;
   c.fillStyle="rgba(10,14,25,.55)"; c.beginPath(); c.rect(0,0,w,h); c.rect(x,y,s,s); c.fill("evenodd");
   c.strokeStyle="#FFFFFF"; c.lineWidth=2; c.strokeRect(x+1,y+1,s-2,s-2);
   if(pack>PLATE){ c.strokeStyle="rgba(255,255,255,.7)"; c.lineWidth=1; c.beginPath(); c.moveTo(x+s/2,y); c.lineTo(x+s/2,y+s); c.moveTo(x,y+s/2); c.lineTo(x+s,y+s/2); c.stroke(); }
@@ -457,12 +465,22 @@ let dragging=null;
 cropCv.addEventListener("pointerdown",e=>{ if(!img) return; dragging={x:e.clientX,y:e.clientY,px:panX,py:panY}; cropCv.setPointerCapture(e.pointerId); });
 cropCv.addEventListener("pointermove",e=>{ if(!dragging) return;
   const sc=+cropCv.dataset.scale, {side}=cropRect(), rx=(img.width-side)*sc, ry=(img.height-side)*sc;
-  if(rx>0) panX=Math.min(1,Math.max(0,dragging.px+(e.clientX-dragging.x)/rx));
-  if(ry>0) panY=Math.min(1,Math.max(0,dragging.py+(e.clientY-dragging.y)/ry));
+  if(Math.abs(rx)>2) panX=Math.min(1,Math.max(0,dragging.px+(e.clientX-dragging.x)/rx));
+  if(Math.abs(ry)>2) panY=Math.min(1,Math.max(0,dragging.py+(e.clientY-dragging.y)/ry));
   drawCrop(); rebuild(); });
 ["pointerup","pointercancel"].forEach(t=>cropCv.addEventListener(t,()=>dragging=null));
 cropCv.addEventListener("keydown",e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]; if(!d) return;
-  e.preventDefault(); panX=Math.min(1,Math.max(0,panX+d[0]*.05)); panY=Math.min(1,Math.max(0,panY+d[1]*.05)); drawCrop(); rebuild(); });
+  e.preventDefault(); const {side}=cropRect(), fx=img.width>=side?1:-1, fy=img.height>=side?1:-1;
+  panX=Math.min(1,Math.max(0,panX+fx*d[0]*.05)); panY=Math.min(1,Math.max(0,panY+fy*d[1]*.05)); drawCrop(); rebuild(); });
+// zoom below 100 % shrinks the image until the whole of it fits inside the square
+function setupZoom(){
+  const z=$("#zoom"), fit=Math.floor(100*Math.min(img.width,img.height)/Math.max(img.width,img.height));
+  z.min=String(Math.min(100,fit)); if(+z.value<+z.min) z.value=z.min; zoomLabel();
+  $("#fitBtn").hidden=fit>=100; $("#zoomNote").hidden=fit>=100;
+}
+function zoomLabel(){ const z=$("#zoom"), v=+z.value; $("#zoomOut").textContent = v<=+z.min && +z.min<100 ? "Hela bilden" : v===100 ? "Fyller plattan" : v<100 ? `${v} %` : `Inzoomad ${v} %`; }
+$("#fitBtn").onclick=()=>{ $("#zoom").value=$("#zoom").min; panX=panY=.5; zoomLabel(); build(); };
+$("#fillBtn").onclick=()=>{ $("#zoom").value="100"; panX=panY=.5; zoomLabel(); build(); };
 
 /* ---------- board rendering ---------- */
 const cv=$("#board"), ctx=cv.getContext("2d");
@@ -555,7 +573,7 @@ function loadFile(file){
   const r=new FileReader();
   r.onload=()=>{ const im=new Image(); im.onload=()=>{
       img=im; imgName=file.name.replace(/\.[^.]+$/,"") || "Min bild";
-      $("#dropTitle").textContent="Byt bild"; panX=panY=.5;
+      $("#dropTitle").textContent="Byt bild"; panX=panY=.5; $("#zoom").value="100"; setupZoom();
       build(); setStatus("Klart. Flytta utsnittet, zooma och välj antal färger tills du är nöjd. Beställ sedan paketet nedan.");
     }; im.onerror=()=>setStatus("Bilden kunde inte läsas. Prova en annan fil.", true); im.src=r.result; };
   r.readAsDataURL(file);
@@ -567,7 +585,7 @@ $("#file").onchange=e=>loadFile(e.target.files[0]);
 drop.addEventListener("drop",e=>{ e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
 document.addEventListener("paste",e=>{ const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith("image/")); if(f) loadFile(f); });
 let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
-$("#zoom").oninput=e=>{ $("#zoomOut").textContent=e.target.value+" %"; rebuild(); };
+$("#zoom").oninput=()=>{ zoomLabel(); rebuild(); };
 document.querySelectorAll('input[name="pack"]').forEach(r=>r.onchange=()=>{ pack=+r.value; build(); });
 document.querySelectorAll(".pk-price").forEach(el=>{ const S=+el.dataset.size; el.textContent=kr(PACKS[S].price); });
 $("#maxc").oninput=e=>{ $("#maxcOut").textContent=e.target.value; rebuild(); };
@@ -754,7 +772,7 @@ new MutationObserver(draw).observe(document.documentElement,{attributes:true,att
   x.fillStyle="#F7E36B"; for(const [sx,sy] of [[110,130],[160,120],[210,130],[95,175],[135,165],[185,165],[225,175],[120,210],[160,205],[200,210],[140,245],[180,245]]){ x.beginPath(); x.ellipse(sx,sy,6,9,0,0,7); x.fill(); }
   x.fillStyle="#3BA34B"; for(const a of [-1.1,-0.4,0.4,1.1]){ x.save(); x.translate(160,92); x.rotate(a); x.beginPath(); x.ellipse(0,-22,16,34,0,0,7); x.fill(); x.restore(); }
   x.fillStyle="#1F6B33"; x.fillRect(154,30,12,40);
-  const im=new Image(); im.onload=()=>{ img=im; build(); setStatus("Det här är ett exempel. Ladda upp din egen bild för att börja."); }; im.src=c.toDataURL();
+  const im=new Image(); im.onload=()=>{ img=im; setupZoom(); build(); setStatus("Det här är ett exempel. Ladda upp din egen bild för att börja."); }; im.src=c.toDataURL();
 })();
 renderCart();
 </script>
