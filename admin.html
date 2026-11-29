@@ -116,8 +116,8 @@ td.num, th.num { text-align: right; }
       <section class="panel detail" id="detail"><p class="empty">Välj en order i listan.</p></section>
     </div>
     <section class="panel" style="margin-top:16px">
-      <div class="dhead"><h2>Att packa</h2><span class="note">Pärlor för alla betalda ordrar som inte är packade, inklusive 10 % extra</span></div>
-      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Färg</th><th class="num">Ordrar</th><th class="num">Pärlor</th></tr></thead><tbody id="pick"></tbody></table></div>
+      <div class="dhead"><h2>Att packa</h2><span class="note">Plattor och pärlor för alla betalda ordrar som inte är packade, pärlor inklusive 10 % extra</span></div>
+      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Färg</th><th class="num">Ordrar</th><th class="num">Antal</th></tr></thead><tbody id="pick"></tbody></table></div>
     </section>
   </main>
 </div>
@@ -241,7 +241,7 @@ function renderDetail(){
     const rows = beadCounts(it).map(([k,c])=>{ const p=BYKEY[k]; return `<tr><td><span class="dot" style="background:${p.hex}"></span>${p.key} · ${p.n} ${p.name}</td><td class="num">${c}</td><td class="num"><strong>${Math.ceil(c*1.1)}</strong></td></tr>`; }).join("");
     d.innerHTML = `<canvas width="320" height="320" aria-label="Mönster"></canvas>
       <div><div class="dhead"><h3>${n+1}. ${esc(PACKS[it.size].name)}: ${esc(it.name)}</h3><button class="btn" type="button">Utskrift A4 (${PACKS[it.size].plates} ${PACKS[it.size].plates>1?"sidor":"sida"})</button></div>
-      <p class="note">${it.size} × ${it.size} pärlor, ${PACKS[it.size].plates} ${PACKS[it.size].plates>1?"plattor":"platta"}, mönsterark och strykpapper.</p>
+      <p class="note">${it.size} × ${it.size} pärlor, ${it.plates===false?"<strong>utan plattor</strong> (kunden har egna)":`${PACKS[it.size].plates} ${PACKS[it.size].plates>1?"plattor":"platta"}`}, mönsterark och strykpapper.${it.price!=null?` ${kr(it.price)}.`:""}</p>
       <div class="tablewrap"><table><thead><tr><th>Packlista</th><th class="num">Mönster</th><th class="num">Packa</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
     drawGrid(d.querySelector("canvas"), it);
     d.querySelector("button").onclick = () => exportPdf(o, it);
@@ -254,6 +254,9 @@ function renderPick(){
     const e = m.get(k) || { c:0, orders:new Set() }; e.c += Math.ceil(c*1.1); e.orders.add(o.orderId); m.set(k, e); }
   const rows = [...m.entries()].sort((a,b)=>b[1].c-a[1].c).map(([k,e])=>{ const p=BYKEY[k];
     return `<tr><td><span class="dot" style="background:${p.hex}"></span>${p.n} ${p.name}</td><td class="num">${e.orders.size}</td><td class="num"><strong>${e.c.toLocaleString("sv-SE")}</strong></td></tr>`; });
+  let plates=0, porders=new Set();
+  for(const o of orders.filter(o=>o.status==="Betald")) for(const it of o.items) if(it.plates!==false){ plates+=PACKS[it.size].plates; porders.add(o.orderId); }
+  if(plates) rows.unshift(`<tr><td><strong>Plattor 15 × 15 cm</strong></td><td class="num">${porders.size}</td><td class="num"><strong>${plates}</strong></td></tr>`);
   $("#pick").innerHTML = rows.join("") || `<tr><td colspan="3" class="empty">Inga betalda ordrar väntar på packning.</td></tr>`;
 }
 function drawGrid(cv, it){

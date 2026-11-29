@@ -134,6 +134,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .boardopts .pr { font-weight: 600; font-variant-numeric: tabular-nums; }
 .board-product h3 { font: 600 16px var(--font-body); margin: 0; }
 .summary { background: var(--bg); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.owncheck { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.cartitems .own { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 4px 0; cursor: pointer; }
+.cartitems .own input { accent-color: var(--accent); }
 .incl { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
 .sumrow { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .sumrow.total { font: 600 22px var(--font-display); border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
@@ -286,6 +289,7 @@ footer.site a { color: var(--ink); }
       <aside class="summary" aria-label="Sammanfattning">
         <span class="lbl">Det här ingår</span>
         <ul class="incl" id="incl"></ul>
+        <label class="check owncheck"><input type="checkbox" id="ownPlates"> <span><strong>Jag har redan plattor</strong> i den här storleken (−<span class="discAmt"></span>)<br><span class="note" id="ownHint">Bra om du beställer flera motiv: plattorna går att använda om och om igen.</span></span></label>
         <div class="sumrow total"><span id="sName">Pris</span><span id="sTotal"></span></div>
         <p class="note" id="shipNote"></p>
         <button class="btn" id="addBtn" type="button">Lägg i varukorgen</button>
@@ -371,6 +375,9 @@ footer.site a { color: var(--ink); }
 const PLATE = 30;
 // fixed package prices, everything included
 const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 349 } };
+// discount when the customer already has plates (for example for a second motif in the same size)
+const NO_PLATES_DISCOUNT = 25;
+const ownChoice = {};   // per pack size: the customer's explicit choice; unset = suggest from the cart
 const SHIPPING = 49, FREE_SHIPPING_OVER = 499;
 // shop settings; config.js (next to this page) overrides these on the live site
 const CFG = Object.assign({ apiUrl: "", swishNumber: "1234567890" }, window.PLATTIFIERA_CONFIG || {});
@@ -574,12 +581,14 @@ function drawBoardThumb(){
 function counts(){ const m=new Map(); grid.forEach(i=>{ if(i>=0) m.set(i,(m.get(i)||0)+1); }); return [...m.entries()].sort((a,b)=>b[1]-a[1]); }
 
 /* ---------- kit pricing ---------- */
+function ownPlates(){ return ownChoice[pack] ?? cart.some(i=>i.size===pack && i.plates!==false); }
+function platesText(n){ return n ? `${n} ${n>1?"plattor":"platta"}` : "inga plattor"; }
 function kit(){
   const list=counts();
   const lines=list.map(([i,n])=>({i, need:n, qty: Math.ceil(n*1.1)}));
   const beads=lines.reduce((s,l)=>s+l.qty,0), need=lines.reduce((s,l)=>s+l.need,0);
-  const plates=PACKS[pack].plates;
-  return {lines, beads, need, plates, total: PACKS[pack].price};
+  const own=ownPlates(), plates=own?0:PACKS[pack].plates;
+  return {lines, beads, need, plates, own, total: PACKS[pack].price - (own?NO_PLATES_DISCOUNT:0)};
 }
 function refresh(){
   draw();
@@ -593,7 +602,9 @@ function refresh(){
     tb.append(tr); }
   $("#needTotal").textContent=k.need; $("#packTotal").textContent=k.beads;
   const inc=$("#incl"); inc.innerHTML="";
-  [`${k.plates} ${k.plates>1?"plattor":"platta"}, 15 × 15 cm${k.plates>1?" styck, som sätts ihop":""}`,
+  $("#ownPlates").checked=k.own;
+  $("#ownHint").textContent = ownChoice[pack]==null && k.own ? "Ifyllt eftersom det redan finns plattor i den här storleken i din varukorg." : "Bra om du beställer flera motiv: plattorna går att använda om och om igen.";
+  [k.own ? `Inga plattor, du använder dina egna (${PACKS[pack].plates} ${PACKS[pack].plates>1?"plattor":"platta"} à 30 × 30 piggar behövs)` : `${k.plates} ${k.plates>1?"plattor":"platta"}, 15 × 15 cm${k.plates>1?" styck, som sätts ihop":""}`,
    `${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, 10 % extra`,
    "Utskrivet mönster i skala 1:1 att lägga under plattan", "Strykpapper"].forEach(t=>{ const li=document.createElement("li"); li.textContent=t; inc.append(li); });
   $("#sName").textContent=PACKS[pack].name;
@@ -602,7 +613,7 @@ function refresh(){
   $("#addBtn").disabled=!k.beads; $("#added").textContent="";
   // the always-visible buy bar mirrors the current design
   $("#bbName").textContent=`${PACKS[pack].name}, ${W} × ${H} pärlor`;
-  $("#bbDesc").textContent=`${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}, mönster och strykpapper`;
+  $("#bbDesc").textContent=`${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, ${platesText(k.plates)}, mönster och strykpapper`;
   $("#bbPrice").textContent=kr(k.total); $("#bbAdd").disabled=!k.beads;
   const bt=$("#bbThumb"), bc=bt.getContext("2d"), bs=bt.width/W; bc.clearRect(0,0,bt.width,bt.height);
   paintBoard(bc, bs, {board:css("--board"), peg:css("--peg"), guide:"", symbols:false});
@@ -645,6 +656,8 @@ let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
 $("#zoom").oninput=()=>{ zoomLabel(); rebuild(); };
 $("#rmbg").onchange=build;
 document.querySelectorAll('input[name="pack"]').forEach(r=>r.onchange=()=>{ pack=+r.value; build(); });
+$("#ownPlates").onchange=e=>{ ownChoice[pack]=e.target.checked; refresh(); };
+document.querySelectorAll(".discAmt").forEach(el=>el.textContent=kr(NO_PLATES_DISCOUNT));
 document.querySelectorAll(".pk-price").forEach(el=>{ const S=+el.dataset.size; el.textContent=kr(PACKS[S].price); });
 $("#maxc").oninput=e=>{ $("#maxcOut").textContent=e.target.value; rebuild(); };
 $("#symbols").onchange=draw;
@@ -770,17 +783,21 @@ $("#pdfBtn").onclick=exportPdf;
 
 /* ---------- cart (kept in this browser until checkout exists) ---------- */
 let cart=[]; try{ cart=JSON.parse(localStorage.getItem("plattifiera-cart")||"[]"); }catch{}
+function itemPrice(it){ return PACKS[it.size].price - (it.plates===false?NO_PLATES_DISCOUNT:0); }
 function saveCart(){ try{ localStorage.setItem("plattifiera-cart", JSON.stringify(cart)); }catch{} renderCart(); }
 function renderCart(){
   $("#cartCount").textContent=cart.length;
   const ul=$("#cartItems"); ul.innerHTML="";
   if(!cart.length){ const li=document.createElement("li"); li.style.gridTemplateColumns="1fr"; li.textContent="Varukorgen är tom. Ladda upp en bild och lägg till ett pärlpaket."; ul.append(li); }
   cart.forEach((it,idx)=>{ const li=document.createElement("li");
-    li.innerHTML=`<img alt=""><div><div class="t"></div><div class="d"></div><button class="linkbtn" type="button">Ta bort</button></div><strong></strong>`;
-    li.querySelector("img").src=it.thumb; li.querySelector(".t").textContent=it.title; li.querySelector(".d").textContent=it.desc;
-    li.querySelector("strong").textContent=kr(it.total); li.querySelector("button").onclick=()=>{ cart.splice(idx,1); saveCart(); };
+    li.innerHTML=`<img alt=""><div><div class="t"></div><div class="d"></div><label class="own"><input type="checkbox"> Har redan plattor (−${kr(NO_PLATES_DISCOUNT)})</label><button class="linkbtn" type="button">Ta bort</button></div><strong></strong>`;
+    li.querySelector("img").src=it.thumb; li.querySelector(".t").textContent=`${PACKS[it.size].name}: ${it.name}`;
+    li.querySelector(".d").textContent=`${it.beads?it.beads.toLocaleString("sv-SE")+" pärlor, ":""}${platesText(it.plates===false?0:PACKS[it.size].plates)}, mönster och strykpapper`;
+    const cb=li.querySelector(".own input"); cb.checked=it.plates===false;
+    cb.onchange=()=>{ it.plates=!cb.checked; it.total=itemPrice(it); saveCart(); refresh(); };
+    li.querySelector("strong").textContent=kr(itemPrice(it)); li.querySelector("button.linkbtn").onclick=()=>{ cart.splice(idx,1); saveCart(); refresh(); };
     ul.append(li); });
-  const sub=Math.round(cart.reduce((s,i)=>s+i.total,0)*100)/100, free=sub>FREE_SHIPPING_OVER, ship=!cart.length||free?0:SHIPPING;
+  const sub=Math.round(cart.reduce((s,i)=>s+itemPrice(i),0)*100)/100, free=sub>FREE_SHIPPING_OVER, ship=!cart.length||free?0:SHIPPING;
   $("#cartSub").textContent=kr(sub);
   $("#cartShip").textContent=!cart.length?kr(0):free?"Fri frakt":kr(SHIPPING);
   $("#freeHint").textContent=cart.length&&!free?`Handla för ${kr(Math.round((FREE_SHIPPING_OVER-sub+1)*100)/100)} till så blir frakten gratis.`:"";
@@ -793,8 +810,9 @@ function openCart(open){ $("#cart").hidden=!open; $("#scrim").hidden=!open; if(o
 $("#addBtn").onclick=()=>{
   const k=kit(), t=document.createElement("canvas"), s=Math.max(2,Math.floor(112/Math.max(W,H))); t.width=s*W; t.height=s*H;
   paintBoard(t.getContext("2d"), s, {board:"#E6EBF3", peg:"#C3CCDB", guide:"", symbols:false});
-  cart.push({ size:pack, name:imgName, grid:Array.from(grid,i=>i<0?".":PALETTE[i].key).join(""), title:`${PACKS[pack].name}: ${imgName}`, desc:`${k.beads} pärlor i ${k.lines.length} färger, ${k.plates} ${k.plates>1?"plattor":"platta"}, mönster och strykpapper`, total:k.total, thumb:t.toDataURL() });
-  saveCart(); $("#added").textContent="Tillagt i varukorgen.";
+  cart.push({ size:pack, name:imgName, grid:Array.from(grid,i=>i<0?".":PALETTE[i].key).join(""), plates:!k.own, beads:k.beads, total:k.total, thumb:t.toDataURL() });
+  saveCart(); refresh();
+  $("#added").textContent = k.own ? "Tillagt i varukorgen." : `Tillagt i varukorgen. Vill du göra fler motiv? Ladda upp en ny bild, så återanvänder du plattorna och får ${kr(NO_PLATES_DISCOUNT)} rabatt per motiv.`;
   const bb=$("#bbAdd"); bb.textContent="Tillagd i varukorgen"; clearTimeout(bb._t); bb._t=setTimeout(()=>bb.textContent="Lägg i varukorgen",1800);
 };
 $("#bbAdd").onclick=()=>$("#addBtn").click();
@@ -804,7 +822,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#cart").hidd
 /* ---------- checkout: order is stored, then paid by Swish to our number ---------- */
 function showView(v){ ["Cart","Checkout","Pay"].forEach(n=>$("#view"+n).hidden=n!==v);
   $("#cartTitle").textContent={Cart:"Varukorg",Checkout:"Kassa",Pay:"Betala med Swish"}[v]; }
-function cartTotals(){ const sub=cart.reduce((s,i)=>s+i.total,0), ship=sub>FREE_SHIPPING_OVER?0:SHIPPING; return {sub, ship, total:sub+ship}; }
+function cartTotals(){ const sub=cart.reduce((s,i)=>s+itemPrice(i),0), ship=sub>FREE_SHIPPING_OVER?0:SHIPPING; return {sub, ship, total:sub+ship}; }
 $("#checkoutBtn").onclick=()=>{
   if(cart.some(i=>!i.grid)){ cart=cart.filter(i=>i.grid); saveCart(); alertCart("Några äldre paket saknade mönster och togs bort. Lägg till dem igen."); return; }
   const t=cartTotals(); $("#coTotal").textContent=kr(t.total)+(t.ship?` (varav frakt ${kr(t.ship)})`:" (fri frakt)");
@@ -824,7 +842,7 @@ $("#viewCheckout").addEventListener("submit", async e=>{
   if(bad){ st.textContent = bad.type==="checkbox" ? "Bocka i båda rutorna för att kunna beställa." : "Fyll i alla fält. Kontrollera att e-postadressen stämmer."; st.classList.add("err"); bad.focus(); return; }
   const customer={ name:f.name.value.trim(), email:f.email.value.trim(), phone:f.phone.value.trim(), address:f.address.value.trim(), zip:f.zip.value.trim(), city:f.city.value.trim() };
   try{ localStorage.setItem("plattifiera-customer", JSON.stringify(customer)); }catch{}
-  const t=cartTotals(), items=cart.map(i=>({size:i.size, name:i.name, grid:i.grid}));
+  const t=cartTotals(), items=cart.map(i=>({size:i.size, name:i.name, grid:i.grid, plates:i.plates!==false}));
   const btn=$("#coSubmit"); btn.disabled=true; st.textContent="Skickar beställningen…";
   let order;
   try{
