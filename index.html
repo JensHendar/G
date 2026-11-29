@@ -211,8 +211,8 @@ footer.site a { color: var(--ink); }
     <section class="panel" aria-labelledby="s1">
       <div class="step"><span class="n">1</span><h2 id="s1">Välj paket och bild</h2></div>
       <fieldset class="packs" id="packs"><legend class="lbl">Paket</legend>
-        <label class="pack"><input type="radio" name="pack" value="30" checked><span class="pk-name">Litet</span><span class="pk-size">30 × 30 pärlor<br>1 platta, 15 × 15 cm</span><span class="pk-price" data-size="30"></span><span class="pk-size">+ frakt</span></label>
-        <label class="pack"><input type="radio" name="pack" value="60"><span class="pk-name">Stort</span><span class="pk-size">60 × 60 pärlor<br>4 plattor, 30 × 30 cm</span><span class="pk-price" data-size="60"></span><span class="pk-size">+ frakt</span></label>
+        <label class="pack"><input type="radio" name="pack" value="29" checked><span class="pk-name">Litet</span><span class="pk-size">29 × 29 pärlor<br>1 platta, ca 15 × 15 cm</span><span class="pk-price" data-size="29"></span><span class="pk-size">+ frakt</span></label>
+        <label class="pack"><input type="radio" name="pack" value="58"><span class="pk-name">Stort</span><span class="pk-size">58 × 58 pärlor<br>4 plattor, ca 30 × 30 cm</span><span class="pk-price" data-size="58"></span><span class="pk-size">+ frakt</span></label>
       </fieldset>
       <label class="drop" id="drop">
         <input type="file" id="file" accept="image/*">
@@ -371,17 +371,17 @@ footer.site a { color: var(--ink); }
 <script>
 /* ---------- products & prices ---------- */
 
-// a plate is 15 × 15 cm with 30 × 30 pegs; plates clip together
-const PLATE = 30;
+// a plate is about 15 × 15 cm with 29 × 29 pegs, 5 mm apart; plates clip together
+const PLATE = 29;
 // fixed package prices, everything included
-const PACKS = { 30: { name: "Litet paket", plates: 1, price: 199 }, 60: { name: "Stort paket", plates: 4, price: 349 } };
+const PACKS = { 29: { name: "Litet paket", plates: 1, price: 199 }, 58: { name: "Stort paket", plates: 4, price: 349 } };
 // discount when the customer already has plates (for example for a second motif in the same size)
 const NO_PLATES_DISCOUNT = 25;
 const ownChoice = {};   // per pack size: the customer's explicit choice; unset = suggest from the cart
 const SHIPPING = 49, FREE_SHIPPING_OVER = 499;
 // shop settings; config.js (next to this page) overrides these on the live site
 const CFG = Object.assign({ apiUrl: "", swishNumber: "1234567890" }, window.PLATTIFIERA_CONFIG || {});
-let pack = 30;
+let pack = 29;
 const PEG_MM = 5;
 const kr = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
 const kr2 = n => new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.round(n*100)/100);
@@ -595,7 +595,7 @@ function refresh(){
   const k=kit(), cm=v=>(v*PEG_MM/10).toLocaleString("sv-SE",{maximumFractionDigits:1});
   $("#stats").textContent=`${W} × ${H} pärlor · ${k.lines.length} färger`;
   $("#packName").textContent=`${PACKS[pack].name}: ${k.plates} ${k.plates>1?"plattor":"platta"}`;
-  $("#boardDesc").textContent=`${W} × ${H} pärlor, färdig storlek ${cm(W)} × ${cm(H)} cm. Plattorna är 15 × 15 cm med 30 × 30 piggar och går att sätta ihop.`;
+  $("#boardDesc").textContent=`${W} × ${H} pärlor, färdig storlek ${cm(W)} × ${cm(H)} cm. Plattorna är ca 15 × 15 cm med 29 × 29 piggar och går att sätta ihop.`;
   const tb=$("#beadRows"); tb.innerHTML="";
   for(const l of k.lines){ const p=PALETTE[l.i], tr=document.createElement("tr");
     tr.innerHTML=`<td><span class="dot" style="--c:${p.hex}"></span><span class="code">${p.key}</span>${p.n} ${p.name}</td><td class="num">${l.need}</td><td class="num">${l.qty}</td>`;
@@ -604,7 +604,7 @@ function refresh(){
   const inc=$("#incl"); inc.innerHTML="";
   $("#ownPlates").checked=k.own;
   $("#ownHint").textContent = ownChoice[pack]==null && k.own ? "Ifyllt eftersom det redan finns plattor i den här storleken i din varukorg." : "Bra om du beställer flera motiv: plattorna går att använda om och om igen.";
-  [k.own ? `Inga plattor, du använder dina egna (${PACKS[pack].plates} ${PACKS[pack].plates>1?"plattor":"platta"} à 30 × 30 piggar behövs)` : `${k.plates} ${k.plates>1?"plattor":"platta"}, 15 × 15 cm${k.plates>1?" styck, som sätts ihop":""}`,
+  [k.own ? `Inga plattor, du använder dina egna (${PACKS[pack].plates} ${PACKS[pack].plates>1?"plattor":"platta"} à 29 × 29 piggar behövs)` : `${k.plates} ${k.plates>1?"plattor":"platta"}, ca 15 × 15 cm${k.plates>1?" styck, som sätts ihop":""}`,
    `${k.beads.toLocaleString("sv-SE")} pärlor i ${k.lines.length} färger, 10 % extra`,
    "Utskrivet mönster i skala 1:1 att lägga under plattan", "Strykpapper"].forEach(t=>{ const li=document.createElement("li"); li.textContent=t; inc.append(li); });
   $("#sName").textContent=PACKS[pack].name;
@@ -697,7 +697,7 @@ async function saveFile(blob, filename, okMsg){
    neighbouring plate, then laid edge to edge. Nothing that matters is printed past a fold:
    the pattern sits against those sides, and header, numbers, scale bar and colours go on the other sides. */
 function renderPlatesPdf(doc, S, cellAt, subtitle){
-  const P=5, PL=30, cols=S/PL, n=cols*cols, PW=210, PH=297, FLAP=15, SIDE=150;
+  const P=5, PL=S%29===0?29:30, cols=S/PL, n=cols*cols, PW=210, PH=297, FLAP=15, SIDE=PL*P;
   const POSNAME=["uppe till vänster","uppe till höger","nere till vänster","nere till höger"];
   const ink=[29,35,49], muted=[92,101,120], blue=[43,84,214];
   for(let py=0;py<cols;py++)for(let px=0;px<cols;px++){
@@ -738,7 +738,7 @@ function renderPlatesPdf(doc, S, cellAt, subtitle){
     doc.setDrawColor(...blue); doc.setLineWidth(.15);
     for(let k=5;k<PL;k+=5){ doc.line(X0+k*P, Y0, X0+k*P, Y0+SIDE); doc.line(X0, Y0+k*P, X0+SIDE, Y0+k*P); }
     doc.setFont("helvetica","normal"); doc.setFontSize(6); doc.setTextColor(...muted);
-    for(let k=5;k<=PL;k+=5){
+    for(const k of [5,10,15,20,25,PL].filter((v,i,a)=>v<=PL && a.indexOf(v)===i)){
       const colN=String(px*PL+k), rowN=String(py*PL+k);
       if(numTop) doc.text(colN, X0+(k-.5)*P, Y0-1.5, {align:"center"}); else doc.text(colN, X0+(k-.5)*P, Y0+SIDE+3.5, {align:"center"});
       if(numLeft) doc.text(rowN, X0-1.5, Y0+(k-.5)*P+.8, {align:"right"}); else doc.text(rowN, X0+SIDE+1.5, Y0+(k-.5)*P+.8);
@@ -783,6 +783,7 @@ $("#pdfBtn").onclick=exportPdf;
 
 /* ---------- cart (kept in this browser until checkout exists) ---------- */
 let cart=[]; try{ cart=JSON.parse(localStorage.getItem("plattifiera-cart")||"[]"); }catch{}
+cart=cart.filter(i=>PACKS[i.size]);   // older carts held 30 × 30 / 60 × 60 items
 function itemPrice(it){ return PACKS[it.size].price - (it.plates===false?NO_PLATES_DISCOUNT:0); }
 function saveCart(){ try{ localStorage.setItem("plattifiera-cart", JSON.stringify(cart)); }catch{} renderCart(); }
 function renderCart(){

@@ -2,8 +2,8 @@
 
 Ladda upp en bild, välj utsnitt och storlek, och få ett pärlmönster för plattan. Långsmala bilder kan antingen fylla plattan (beskärs) eller visas hela med tomma piggar runt om. Välj mellan två paket:
 
-- **Litet:** 30 × 30 pärlor på 1 platta (15 × 15 cm), 199 kr
-- **Stort:** 60 × 60 pärlor på 4 ihopsatta plattor (30 × 30 cm), 349 kr
+- **Litet:** 29 × 29 pärlor på 1 platta (ca 15 × 15 cm), 199 kr
+- **Stort:** 58 × 58 pärlor på 4 ihopsatta plattor (ca 30 × 30 cm), 349 kr
 - **Har redan plattor:** −25 kr per paket (`NO_PLATES_DISCOUNT`). Föreslås automatiskt för fler motiv i samma storlek, så att man kan beställa flera motiv men bara få plattor en gång.
 
 Allt ingår: plattor, pärlor till varje pigg plus 10 % extra, utskrivet mönster i skala 1:1 och strykpapper. Frakt 49 kr per beställning, fri frakt över 499 kr. Varukorgen sparas i webbläsaren; någon kassa finns inte än. Priser och frakt står i `PACKS`, `SHIPPING` och `FREE_SHIPPING_OVER` överst i skriptet i `index.html`.
@@ -12,7 +12,7 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 
 - `index.html` – själva sidan
 - `logo.svg` – loggan, används även som flikikon
-- `exempel/` – exempelmönster (isometrisk fotbollsarena) och en exempelutskrift för stora paketet (4 × A4)
+- `exempel/` – exempelmönster (isometrisk fotbollsarena) och en exempelutskrift för stora paketet (4 × A4, 58 × 58)
 
 Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med ett A4 per platta, platsmarkering, räknelinjer var 5:e pigg, en 10 cm kontrollinje och färglista per platta. Skriv ut i 100 %. För flera plattor ligger mönstret mot de kanter som möter en annan platta, med en streckad viklinje exakt i plattans kant: vik bakåt längs linjerna och lägg arken kant i kant. Text och siffror ligger bara på sidorna som inte viks.
 

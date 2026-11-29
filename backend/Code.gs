@@ -13,9 +13,12 @@
  * Priser räknas alltid om här, så ingen kan ändra beloppet i webbläsaren.
  */
 
-const PACKS = { 30: { name: 'Litet paket', plates: 1, price: 199 }, 60: { name: 'Stort paket', plates: 4, price: 349 } };
+const PACKS = { 29: { name: 'Litet paket', plates: 1, price: 199 }, 58: { name: 'Stort paket', plates: 4, price: 349 } };
+// test orders placed before plates were corrected to 29 × 29 pegs; shown in e-mails/admin but not sold
+const OLD_PACKS = { 30: { name: 'Litet paket', plates: 1, price: 199 }, 60: { name: 'Stort paket', plates: 4, price: 349 } };
 const SHIPPING = 49, FREE_SHIPPING_OVER = 499;
-const NO_PLATES_DISCOUNT = 25;   // customer already has plates
+const NO_PLATES_DISCOUNT = 25;
+function packInfo(size) { return PACKS[size] || OLD_PACKS[size] || { name: 'Paket', plates: 1, price: 0 }; }   // customer already has plates
 const KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ234567';
 const STATUSES = ['Väntar på betalning', 'Betald', 'Packad', 'Skickad', 'Makulerad'];
 const SHEET = 'Ordrar';
@@ -100,7 +103,7 @@ function createOrder(req) {
     props.setProperty('NEXT_ORDER', String(next + 1));
     orderId = 'PL-' + next;
     const now = new Date();
-    const packs = items.map(i => PACKS[i.size].name + (i.plates ? '' : ' (utan plattor)')).join(', ');
+    const packs = items.map(i => packInfo(i.size).name + (i.plates ? '' : ' (utan plattor)')).join(', ');
     sheet().appendRow([orderId, now, STATUSES[0], customer.name, customer.email, customer.phone, customer.address,
       customer.zip, customer.city, packs, sub, ship, total, JSON.stringify(items), '', '', now,
       'Köpvillkor + undantag från ångerrätt godkända ' + Utilities.formatDate(now, 'Europe/Stockholm', 'yyyy-MM-dd HH:mm')]);
@@ -181,7 +184,7 @@ function sendMail(to, subject, body, htmlBody, inlineImages) {
 /* --- a small PNG of the pattern, drawn as beads, for the e-mail (no canvas in Apps Script) --- */
 function hexRgb(h) { return [1, 3, 5].map(o => parseInt(h.slice(o, o + 2), 16)); }
 function patternPng(item) {
-  const S = item.size, cell = S > 30 ? 6 : 10, W = S * cell;
+  const S = item.size, cell = S > 30 ? 6 : 10, W = S * cell;  // 29 → 290 px, 58 → 348 px
   const board = [238, 241, 246], peg = [201, 209, 222];
   const raw = new Uint8Array((W * 3 + 1) * W);
   for (let y = 0; y < W; y++) {
@@ -255,10 +258,10 @@ function itemsHtml(items, inline) {
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;"><tr>
       <td width="96" valign="top"><img src="cid:${cid}" width="88" height="88" alt="Ditt mönster" style="display:block;border-radius:10px;border:1px solid ${C.line};"></td>
       <td valign="top" style="padding-left:12px;font-size:15px;line-height:1.45;">
-        <div style="font-weight:700;">${esc(PACKS[it.size].name)}</div>
-        <div style="color:${C.muted};">${esc(it.name)}<br>${it.size} × ${it.size} pärlor, ${it.plates === false ? 'utan plattor (du har egna)' : PACKS[it.size].plates + ' ' + (PACKS[it.size].plates > 1 ? 'plattor' : 'platta')}</div>
+        <div style="font-weight:700;">${esc(packInfo(it.size).name)}</div>
+        <div style="color:${C.muted};">${esc(it.name)}<br>${it.size} × ${it.size} pärlor, ${it.plates === false ? 'utan plattor (du har egna)' : packInfo(it.size).plates + ' ' + (packInfo(it.size).plates > 1 ? 'plattor' : 'platta')}</div>
       </td>
-      <td valign="top" align="right" style="font-size:15px;font-weight:600;white-space:nowrap;">${kr(it.price != null ? it.price : PACKS[it.size].price)}</td>
+      <td valign="top" align="right" style="font-size:15px;font-weight:600;white-space:nowrap;">${kr(it.price != null ? it.price : packInfo(it.size).price)}</td>
     </tr></table>`;
   }).join('');
 }
@@ -289,7 +292,7 @@ function sendOrderEmails(orderId, c, items, sub, ship, total) {
       <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${C.muted};">Pärlpaketet tillverkas efter ditt mönster, och därför gäller inte ångerrätten (se köpvillkoren som du godkände). Fel på varan omfattas alltid av reklamationsrätten.</p>`);
 
   const text = `Hej ${c.name}!\n\nTack för din beställning hos Plattifiera.\n\nOrder: ${orderId}\n` +
-    items.map(i => `- ${PACKS[i.size].name} (${i.size} × ${i.size} pärlor${i.plates ? '' : ', utan plattor'}): ${i.name}, ${kr(i.price)}`).join('\n') +
+    items.map(i => `- ${packInfo(i.size).name} (${i.size} × ${i.size} pärlor${i.plates ? '' : ', utan plattor'}): ${i.name}, ${kr(i.price)}`).join('\n') +
     `\nFrakt: ${ship ? kr(ship) : 'Fri frakt'}\nTotalt: ${kr(total)} inkl. moms\n\nBetala med Swish\nSwish-nummer: ${swishFmt(swish)}\nBelopp: ${kr(total)}\nMeddelande: ${orderId}\n\n` +
     `Skriv ordernumret som meddelande. Betala inom 3 dagar, annars makuleras ordern. Vi skickar inom 3–7 arbetsdagar efter betalning.\n\n` +
     `Leveransadress:\n${c.name}\n${c.address}\n${c.zip} ${c.city}\n\nPärlpaketet tillverkas efter ditt mönster och ångerrätten gäller därför inte. Fel på varan omfattas av reklamationsrätten.\n\n${footerText()}`;
@@ -297,7 +300,7 @@ function sendOrderEmails(orderId, c, items, sub, ship, total) {
 
   const owner = prop('OWNER_EMAIL');
   if (owner) sendMail(owner, `Ny order ${orderId}: ${kr(total)}`,
-    `${c.name}, ${c.email}, ${c.phone}\n${c.address}, ${c.zip} ${c.city}\n\n` + items.map(i => `- ${PACKS[i.size].name}${i.plates ? '' : ' (utan plattor)'}: ${i.name}`).join('\n') +
+    `${c.name}, ${c.email}, ${c.phone}\n${c.address}, ${c.zip} ${c.city}\n\n` + items.map(i => `- ${packInfo(i.size).name}${i.plates ? '' : ' (utan plattor)'}: ${i.name}`).join('\n') +
     `\nFrakt: ${kr(ship)}\nTotalt: ${kr(total)}\n\nAdmin: ${SITE}/admin.html`);
 }
 
