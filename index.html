@@ -638,60 +638,96 @@ async function exportPng(){
 $("#saveBtn").onclick=exportPng;
 
 /* ---------- print: one A4 per plate, true 1:1 scale (5 mm per peg) ---------- */
-const POS = { 1: ["hela plattan"], 4: ["uppe till vänster", "uppe till höger", "nere till vänster", "nere till höger"] };
 async function saveFile(blob, filename, okMsg){
   const dl=await downloadsP;
   if(dl){ try{ await dl.save({filename, data:blob}); setStatus(okMsg); }catch(e){ if(e?.code!=="dismissed") setStatus("Filen kunde inte sparas här.", true); } return; }
   if(window.claude?.use){ setStatus("Det går inte att spara filer i den här vyn.", true); return; }
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); setStatus(okMsg);
 }
+/* ---------- A4 plate sheets: 1:1 (5 mm per peg), one sheet per plate ----------
+   Sheets for a multi-plate board are folded along the dashed line on the sides that meet a
+   neighbouring plate, then laid edge to edge. Nothing that matters is printed past a fold:
+   the pattern sits against those sides, and header, numbers, scale bar and colours go on the other sides. */
+function renderPlatesPdf(doc, S, cellAt, subtitle){
+  const P=5, PL=30, cols=S/PL, n=cols*cols, PW=210, PH=297, FLAP=15, SIDE=150;
+  const POSNAME=["uppe till vänster","uppe till höger","nere till vänster","nere till höger"];
+  const ink=[29,35,49], muted=[92,101,120], blue=[43,84,214];
+  for(let py=0;py<cols;py++)for(let px=0;px<cols;px++){
+    const idx=py*cols+px; if(idx) doc.addPage();
+    // which sides meet another plate (and get folded)
+    const J={ left:px>0, right:px<cols-1, top:py>0, bottom:py<cols-1 };
+    const X0 = J.right ? PW-FLAP-SIDE : J.left ? FLAP : 30;
+    const Y0 = J.bottom ? PH-FLAP-SIDE : J.top ? FLAP : 42;
+    const infoTop = !J.top;                       // header/legend above the pattern unless the top is a fold
+    const numLeft = !J.left, numTop = !J.top;     // row/column numbers on the outer sides
+    const tx = J.left ? X0+3 : 15, txR = J.right ? X0+SIDE-3 : PW-15;   // text block limits, kept clear of folds
+    let y = infoTop ? 16 : Y0+SIDE+12;
+
+    // header
+    doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(...ink);
+    doc.text(`Platta ${idx+1} av ${n}`, tx, y);
+    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...muted);
+    doc.text("plattifiera.se", txR, y, {align:"right"});
+    doc.text(`${subtitle} · ${S} × ${S} pärlor · ${n>1?POSNAME[idx]:"hela motivet"}`, tx, y+6);
+    if(n>1){ const m=5, mx=txR-cols*m, my=y+2;
+      for(let r=0;r<cols;r++)for(let c=0;c<cols;c++){ const on=r===py&&c===px;
+        doc.setDrawColor(...blue); doc.setLineWidth(.2); doc.setFillColor(...(on?blue:[230,236,253])); doc.rect(mx+c*m, my+r*m, m-.7, m-.7, "FD"); } }
+    y += 14;
+
+    // pattern
+    doc.setDrawColor(195,204,219); doc.setLineWidth(.3); doc.rect(X0, Y0, SIDE, SIDE);
+    const counts=new Map();
+    for(let yy=0;yy<PL;yy++)for(let xx=0;xx<PL;xx++){
+      const p=cellAt(px*PL+xx, py*PL+yy), cx=X0+(xx+.5)*P, cy=Y0+(yy+.5)*P;
+      if(!p){ doc.setFillColor(195,204,219); doc.circle(cx,cy,.4,"F"); continue; }
+      counts.set(p,(counts.get(p)||0)+1);
+      doc.setFillColor(...p.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(cx,cy,2.25,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(6.5);
+      doc.setTextColor(...((0.299*p.rgb[0]+0.587*p.rgb[1]+0.114*p.rgb[2])>150?[30,31,34]:[255,255,255]));
+      doc.text(p.key, cx, cy+.8, {align:"center"});
+    }
+    // counting guides every 5 pegs; numbers count across the whole motif, on the outer sides only
+    doc.setDrawColor(...blue); doc.setLineWidth(.15);
+    for(let k=5;k<PL;k+=5){ doc.line(X0+k*P, Y0, X0+k*P, Y0+SIDE); doc.line(X0, Y0+k*P, X0+SIDE, Y0+k*P); }
+    doc.setFont("helvetica","normal"); doc.setFontSize(6); doc.setTextColor(...muted);
+    for(let k=5;k<=PL;k+=5){
+      const colN=String(px*PL+k), rowN=String(py*PL+k);
+      if(numTop) doc.text(colN, X0+(k-.5)*P, Y0-1.5, {align:"center"}); else doc.text(colN, X0+(k-.5)*P, Y0+SIDE+3.5, {align:"center"});
+      if(numLeft) doc.text(rowN, X0-1.5, Y0+(k-.5)*P+.8, {align:"right"}); else doc.text(rowN, X0+SIDE+1.5, Y0+(k-.5)*P+.8);
+    }
+    // fold lines exactly on the plate edge, with a note out in the flap (which ends up folded away)
+    doc.setDrawColor(...ink); doc.setLineWidth(.3); doc.setLineDashPattern([2,1.5],0);
+    doc.setFontSize(7); doc.setTextColor(...muted);
+    if(J.right){ doc.line(X0+SIDE, 0, X0+SIDE, PH); doc.text("Vik bakåt här", X0+SIDE+3, Y0+SIDE/2, {angle:-90}); }
+    if(J.left){ doc.line(X0, 0, X0, PH); doc.text("Vik bakåt här", X0-3, Y0+SIDE/2, {angle:90}); }
+    if(J.bottom){ doc.line(0, Y0+SIDE, PW, Y0+SIDE); doc.text("Vik bakåt här", X0+SIDE/2, Y0+SIDE+5, {align:"center"}); }
+    if(J.top){ doc.line(0, Y0, PW, Y0); doc.text("Vik bakåt här", X0+SIDE/2, Y0-3, {align:"center"}); }
+    doc.setLineDashPattern([],0);
+
+    // scale check + colours on this plate, in the free area (above the pattern, or below it)
+    if(!infoTop) y = Y0+SIDE+(J.bottom?0:10)+24;
+    else if(!(J.bottom||J.top)) y = Y0+SIDE+12;     // single plate: below the pattern as before
+    const barW=Math.min(100, txR-tx);
+    doc.setDrawColor(...ink); doc.setLineWidth(.4);
+    doc.line(tx, y, tx+barW, y); doc.line(tx, y-2, tx, y+2); doc.line(tx+barW, y-2, tx+barW, y+2);
+    doc.setFontSize(8); doc.setTextColor(...ink);
+    doc.text(barW===100?"Denna linje ska vara exakt 10 cm. Skriv ut i 100 % (verklig storlek).":`Denna linje ska vara exakt ${barW/10} cm. Skriv ut i 100 %.`, tx, y+5, {maxWidth:txR-tx});
+    y += 14;
+    doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.text("Färger på den här plattan", tx, y); y += 6;
+    const list=[...counts.entries()].sort((a,b)=>b[1]-a[1]), perRow=3, cw=(txR-tx)/perRow;
+    list.forEach(([p,c],k)=>{ const lx=tx+(k%perRow)*cw, ly=y+Math.floor(k/perRow)*6;
+      doc.setFillColor(...p.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(lx+2,ly-1.2,2,"FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(8.5); doc.setTextColor(...ink); doc.text(p.key, lx+5.5, ly);
+      doc.setFont("helvetica","normal"); doc.text(`${p.n} ${p.name}`, lx+10, ly); doc.text(String(c), lx+cw-3, ly, {align:"right"}); });
+    y += Math.ceil(list.length/perRow)*6 + 3;
+    if(n>1){ doc.setFontSize(8); doc.setTextColor(...muted);
+      doc.text("Vik längs de streckade linjerna och lägg arken kant i kant, i den ordning rutan visar. Lägg dem under plattorna med texten uppåt.", tx, y, {maxWidth:txR-tx}); }
+  }
+}
 function exportPdf(){
   if(!window.jspdf){ setStatus("Utskriften kunde inte laddas. Kontrollera internetanslutningen och försök igen.", true); return; }
-  const doc=new window.jspdf.jsPDF({unit:"mm", format:"a4"}), P=PEG_MM, cols=W/PLATE, rows=H/PLATE, n=cols*rows;
-  const X0=30, Y0=42;                                   // plate origin on the page (150 × 150 mm)
-  for(let py=0;py<rows;py++)for(let px=0;px<cols;px++){
-    const idx=py*cols+px; if(idx) doc.addPage();
-    // header
-    doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(29,35,49);
-    doc.text(`Platta ${idx+1} av ${n}`, 15, 18);
-    doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(92,101,120);
-    doc.text(`${imgName} · ${W} × ${H} pärlor · ${n>1?POS[4][idx]:"hela motivet"}`, 15, 24);
-    doc.text("plattifiera.se", 195, 18, {align:"right"});
-    // position map
-    if(n>1){ const m=6, mx=195-cols*m, my=21;
-      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){ const on=r===py&&c===px;
-        doc.setDrawColor(43,84,214); doc.setFillColor(...(on?[43,84,214]:[230,236,253])); doc.rect(mx+c*m, my+r*m, m-.8, m-.8, "FD"); } }
-    // plate outline and bead pattern
-    doc.setDrawColor(195,204,219); doc.setLineWidth(.3); doc.rect(X0, Y0, PLATE*P, PLATE*P);
-    const counts=new Map();
-    for(let y=0;y<PLATE;y++)for(let x=0;x<PLATE;x++){
-      const gx=px*PLATE+x, gy=py*PLATE+y, i=grid[gy*W+gx], cx=X0+(x+.5)*P, cy=Y0+(y+.5)*P;
-      if(i<0){ doc.setFillColor(195,204,219); doc.circle(cx,cy,.4,"F"); continue; }
-      const pl=PALETTE[i]; counts.set(i,(counts.get(i)||0)+1);
-      doc.setFillColor(...pl.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(cx,cy,2.25,"FD");
-      doc.setFont("helvetica","bold"); doc.setFontSize(6.5); doc.setTextColor(...(lum(pl.rgb)>150?[30,31,34]:[255,255,255]));
-      doc.text(pl.key, cx, cy+.8, {align:"center"});
-    }
-    // counting guides every 5 pegs, plus numbers along the edges
-    doc.setDrawColor(43,84,214); doc.setLineWidth(.15);
-    for(let k=5;k<PLATE;k+=5){ doc.line(X0+k*P, Y0, X0+k*P, Y0+PLATE*P); doc.line(X0, Y0+k*P, X0+PLATE*P, Y0+k*P); }
-    doc.setFont("helvetica","normal"); doc.setFontSize(6); doc.setTextColor(92,101,120);
-    for(let k=5;k<=PLATE;k+=5){ doc.text(String(k), X0+(k-.5)*P, Y0-1.5, {align:"center"}); doc.text(String(k), X0-1.5, Y0+(k-.5)*P+.8, {align:"right"}); }
-    // scale check: a 10 cm bar
-    const by=Y0+PLATE*P+9; doc.setDrawColor(29,35,49); doc.setLineWidth(.4);
-    doc.line(X0, by, X0+100, by); doc.line(X0, by-2, X0, by+2); doc.line(X0+100, by-2, X0+100, by+2);
-    doc.setFontSize(8.5); doc.setTextColor(29,35,49);
-    doc.text("Denna linje ska vara exakt 10 cm. Skriv ut i 100 % (verklig storlek), inte anpassat till sidan.", X0, by+5);
-    // colours on this plate
-    doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text("Färger på den här plattan", 15, by+15);
-    const list=[...counts.entries()].sort((a,b)=>b[1]-a[1]), cw=60;
-    list.forEach(([i,c],k)=>{ const pl=PALETTE[i], lx=15+(k%3)*cw, ly=by+22+Math.floor(k/3)*6.5;
-      doc.setFillColor(...pl.rgb); doc.setDrawColor(150,150,150); doc.setLineWidth(.1); doc.circle(lx+2,ly-1.2,2,"FD");
-      doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(29,35,49); doc.text(pl.key, lx+6, ly);
-      doc.setFont("helvetica","normal"); doc.text(`${pl.n} ${pl.name}`, lx+11, ly); doc.text(String(c), lx+cw-6, ly, {align:"right"}); });
-    if(n>1){ doc.setFontSize(8); doc.setTextColor(92,101,120);
-      doc.text("Lägg arket under plattan med texten uppåt. Sätt ihop plattorna enligt rutan uppe till höger.", 15, 287); }
-  }
+  const doc=new window.jspdf.jsPDF({unit:"mm", format:"a4"}), n=(W/PLATE)*(H/PLATE);
+  renderPlatesPdf(doc, W, (x,y)=>{ const i=grid[y*W+x]; return i<0?null:PALETTE[i]; }, imgName);
   const name=(imgName||"plattifiera").toLowerCase().replace(/[^a-z0-9åäö]+/g,"-").replace(/^-|-$/g,"");
   saveFile(doc.output("blob"), `${name}-utskrift-${n}xA4.pdf`, `Utskriften är sparad: ${n} ${n>1?"sidor":"sida"} A4.`);
 }

@@ -13,7 +13,7 @@ Ren HTML, CSS och JavaScript utan byggsteg. Öppna `index.html` i en webbläsare
 - `logo.svg` – loggan, används även som flikikon
 - `exempel/` – exempelmönster (isometrisk fotbollsarena) och en exempelutskrift för stora paketet (4 × A4)
 
-Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med ett A4 per platta, platsmarkering, räknelinjer var 5:e pigg, en 10 cm kontrollinje och färglista per platta. Skriv ut i 100 %.
+Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med ett A4 per platta, platsmarkering, räknelinjer var 5:e pigg, en 10 cm kontrollinje och färglista per platta. Skriv ut i 100 %. För flera plattor ligger mönstret mot de kanter som möter en annan platta, med en streckad viklinje exakt i plattans kant: vik bakåt längs linjerna och lägg arken kant i kant. Text och siffror ligger bara på sidorna som inte viks.
 
 
 ## Kassa, ordrar och admin
