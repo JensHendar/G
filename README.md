@@ -29,6 +29,16 @@ Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med
 2. Testa att QR-koden öppnar Swish med rätt belopp och meddelande, med en riktig telefon och en liten testorder.
 3. Se till att e-postadressen hej@plattifiera.se finns, eller byt den i villkor.html och integritet.html.
 
+## Friläggning med AI
+Knappen "Frilägg motivet med AI" hittar huvudmotivet (djur, person, sak) och tar bort resten av bilden. Det körs helt i webbläsaren med ONNX Runtime Web och modellen Silueta (en mindre U²-Net-modell från rembg). Modellen (44 MB) och ONNX Runtime laddas från jsDelivr första gången man klickar, sedan finns de i webbläsarens cache. Vill du ha filerna på egen server kan du sätta `segmentation: { ort, model, parts, bytes }` i `config.js`.
+
+## Bokföring
+I admin finns under "Bokföring" per månad (räknat på betalningsdatum):
+- **Kvitto (PDF)** per order och **Alla kvitton (PDF)** för månaden. Kunden får dessutom kvittot som PDF i mejlet "Betalning mottagen".
+- **CSV** med en rad per kvitto: varor, frakt, försäljning exkl. moms (3001), utgående moms 25 % (2611) och totalt (1930).
+- **Momsunderlag (PDF)** med summor för momsdeklarationen.
+Betalningsdatumet sparas i kolumnen "Betald" när ordern markeras som betald första gången.
+
 ## Publicera med GitHub Pages
 
 Settings → Pages → Deploy from a branch → välj gren och `/ (root)`. För egen domän: skriv `plattifiera.se` under Custom domain och lägg A-poster mot 185.199.108.153–185.199.111.153 hos domänleverantören.

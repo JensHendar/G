@@ -23,7 +23,7 @@ const KEYS = 'ABCDEFGHJKLMNPQRSTUVWXYZ234567';
 const STATUSES = ['Väntar på betalning', 'Betald', 'Packad', 'Skickad', 'Makulerad'];
 const SHEET = 'Ordrar';
 const HEAD = ['Ordernummer', 'Skapad', 'Status', 'Namn', 'E-post', 'Telefon', 'Adress', 'Postnummer', 'Ort',
-  'Paket', 'Varor', 'Frakt', 'Totalt', 'Mönster (JSON)', 'Fraktnummer', 'Anteckning', 'Uppdaterad', 'Godkända villkor'];
+  'Paket', 'Varor', 'Frakt', 'Totalt', 'Mönster (JSON)', 'Fraktnummer', 'Anteckning', 'Uppdaterad', 'Godkända villkor', 'Betald'];
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
 
 function prop(name) { return PropertiesService.getScriptProperties().getProperty(name) || ''; }
@@ -38,6 +38,8 @@ function sheet() {
     sh.getRange(1, 1, 1, HEAD.length).setFontWeight('bold');
     sh.hideColumns(COL['Mönster (JSON)']);
   }
+  // sheets made by an earlier version lack the newer columns: add their headers
+  if (sh.getLastColumn() < HEAD.length) sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
   return sh;
 }
 
@@ -124,6 +126,7 @@ function rowToOrder(r) {
     zip: String(o['Postnummer']), city: o['Ort'], packs: o['Paket'], subtotal: Number(o['Varor']), shipping: Number(o['Frakt']),
     total: Number(o['Totalt']), items, tracking: String(o['Fraktnummer'] || ''), note: String(o['Anteckning'] || ''),
     updated: o['Uppdaterad'] instanceof Date ? o['Uppdaterad'].toISOString() : String(o['Uppdaterad'] || ''),
+    paidAt: o['Betald'] instanceof Date ? o['Betald'].toISOString() : String(o['Betald'] || ''),
   };
 }
 
@@ -144,6 +147,8 @@ function adminUpdate(req) {
   if (req.status) {
     if (STATUSES.indexOf(req.status) < 0) throw new Error('Okänd status');
     sh.getRange(row, COL['Status']).setValue(req.status);
+    // payment date for the books: set once, the first time the order is marked paid
+    if (req.status === 'Betald' && !sh.getRange(row, COL['Betald']).getValue()) sh.getRange(row, COL['Betald']).setValue(new Date());
   }
   if (req.tracking != null) sh.getRange(row, COL['Fraktnummer']).setValue(clean(req.tracking, 60));
   if (req.note != null) sh.getRange(row, COL['Anteckning']).setValue(clean(req.note, 500));
@@ -170,10 +175,11 @@ function footerText() {
   return 'Hälsningar\nPlattifiera.se\nHendar Ventures AB, org.nr 559503-1773\nEnbärsvägen 28, 448 37 Floda';
 }
 
-function sendMail(to, subject, body, htmlBody, inlineImages) {
+function sendMail(to, subject, body, htmlBody, inlineImages, attachments) {
   try {
     const msg = { to, subject, body, name: 'Plattifiera' };
     if (htmlBody) msg.htmlBody = htmlBody;
+    if (attachments && attachments.length) msg.attachments = attachments;
     if (inlineImages && Object.keys(inlineImages).length) msg.inlineImages = inlineImages;
     MailApp.sendEmail(msg);
   } catch (e) { console.error(e); }
@@ -322,5 +328,37 @@ function sendStatusEmail(order) {
       <div style="margin-top:10px;font-size:15px;line-height:1.55;color:${C.muted};">${body}</div>
       <div style="margin-top:16px;font-size:13px;color:${C.muted};">Order ${esc(order.orderId)}</div>`) +
     card(`<div style="font-size:18px;font-weight:700;margin-bottom:12px;">Din beställning</div>${itemsHtml(order.items, inline)}`);
-  sendMail(order.email, subject, text, layout(subject, inner), inline);
+  let att = [];
+  if (order.status === 'Betald') { try { att = [receiptPdf(order)]; } catch (e) { console.error(e); } }
+  sendMail(order.email, subject, text + (att.length ? '\n\nKvittot finns som PDF i mejlet.' : ''), layout(subject, inner), inline, att);
+}
+
+/* ---------------- receipt (förenklad faktura) ---------------- */
+const COMPANY = { name: 'Hendar Ventures AB', orgnr: '559503-1773', vat: 'SE559503177301', address: 'Enbärsvägen 28, 448 37 Floda', email: 'hej@plattifiera.se', web: 'plattifiera.se' };
+const VAT_RATE = 0.25;
+function money(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' kr'; }
+function vatSplit(total) { const ex = Math.round(total / (1 + VAT_RATE) * 100) / 100; return { ex, vat: Math.round((total - ex) * 100) / 100 }; }
+function receiptPdf(order) {
+  const paid = order.paidAt ? new Date(order.paidAt) : new Date();
+  const date = Utilities.formatDate(paid, 'Europe/Stockholm', 'yyyy-MM-dd');
+  const lines = (order.items || []).map(it => ({ text: `${packInfo(it.size).name} ${it.size} × ${it.size}${it.plates === false ? ', utan plattor' : ''}: ${it.name}`, price: it.price != null ? it.price : packInfo(it.size).price }));
+  if (order.shipping) lines.push({ text: 'Frakt', price: order.shipping });
+  const v = vatSplit(order.total);
+  const row = l => `<tr><td style="padding:6px 0;border-bottom:1px solid #DCE1EA;">${esc(l.text)}</td><td style="padding:6px 0;border-bottom:1px solid #DCE1EA;text-align:right;">1</td><td style="padding:6px 0;border-bottom:1px solid #DCE1EA;text-align:right;">${money(l.price)}</td></tr>`;
+  const html = `<html><body style="font-family:Arial,sans-serif;color:#1D2331;font-size:12px;">
+<table width="100%"><tr><td><div style="font-size:24px;font-weight:bold;">Plattifiera<span style="color:#2B54D6;font-size:14px;">.se</span></div></td>
+<td style="text-align:right;"><div style="font-size:20px;font-weight:bold;">Kvitto</div><div>Kvittonummer: ${esc(order.orderId)}</div><div>Datum: ${date}</div></td></tr></table>
+<table width="100%" style="margin-top:24px;"><tr>
+<td valign="top"><b>Säljare</b><br>${COMPANY.name}<br>Org.nr ${COMPANY.orgnr}<br>Momsreg.nr ${COMPANY.vat}<br>${COMPANY.address}<br>${COMPANY.email}</td>
+<td valign="top"><b>Kund</b><br>${esc(order.name)}<br>${esc(order.address)}<br>${esc(order.zip)} ${esc(order.city)}<br>${esc(order.email)}</td></tr></table>
+<table width="100%" style="margin-top:24px;border-collapse:collapse;"><tr><th style="text-align:left;border-bottom:2px solid #1D2331;padding:6px 0;">Beskrivning</th><th style="text-align:right;border-bottom:2px solid #1D2331;">Antal</th><th style="text-align:right;border-bottom:2px solid #1D2331;">Pris inkl. moms</th></tr>
+${lines.map(row).join('')}</table>
+<table width="45%" align="right" style="margin-top:16px;">
+<tr><td>Summa exkl. moms</td><td style="text-align:right;">${money(v.ex)}</td></tr>
+<tr><td>Moms 25 %</td><td style="text-align:right;">${money(v.vat)}</td></tr>
+<tr><td style="font-size:15px;font-weight:bold;padding-top:6px;">Totalt</td><td style="text-align:right;font-size:15px;font-weight:bold;padding-top:6px;">${money(order.total)}</td></tr>
+<tr><td>Betalt med</td><td style="text-align:right;">Swish</td></tr></table>
+<div style="clear:both;padding-top:40px;color:#5C6578;">Tack för din beställning! Pärlpaketet är tillverkat efter ditt mönster. Reklamation: ${COMPANY.email}. Köpvillkor: ${COMPANY.web}/villkor.html</div>
+</body></html>`;
+  return Utilities.newBlob(html, 'text/html', 'kvitto.html').getAs('application/pdf').setName(`Kvitto ${order.orderId}.pdf`);
 }

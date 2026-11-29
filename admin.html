@@ -119,6 +119,18 @@ td.num, th.num { text-align: right; }
       <div class="dhead"><h2>Att packa</h2><span class="note">Plattor och pärlor för alla betalda ordrar som inte är packade, pärlor inklusive 10 % extra</span></div>
       <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Färg</th><th class="num">Ordrar</th><th class="num">Antal</th></tr></thead><tbody id="pick"></tbody></table></div>
     </section>
+    <section class="panel" style="margin-top:16px">
+      <div class="dhead"><h2>Bokföring</h2><span class="note">Betalda ordrar per månad, räknat på betalningsdatum. Makulerade ordrar räknas inte.</span></div>
+      <div class="actions" style="margin-top:12px">
+        <label class="note" for="month">Månad</label><select id="month"></select>
+        <button class="btn ghost" id="csvBtn" type="button">Ladda ner CSV</button>
+        <button class="btn ghost" id="sumBtn" type="button">Momsunderlag (PDF)</button>
+        <button class="btn ghost" id="receiptsBtn" type="button">Alla kvitton (PDF)</button>
+      </div>
+      <div class="stats" id="bookStats" style="margin-top:14px"></div>
+      <div class="tablewrap"><table><thead><tr><th>Betald</th><th>Kvitto</th><th>Kund</th><th class="num">Exkl. moms</th><th class="num">Moms 25 %</th><th class="num">Totalt</th></tr></thead><tbody id="bookRows"></tbody></table></div>
+      <p class="note" style="margin-top:10px">CSV-filen har en rad per kvitto med konton för en vanlig verifikation: försäljning 3001, utgående moms 2611 och bank/Swish 1930. Stäm av kontona med din redovisningskonsult.</p>
+    </section>
   </main>
 </div>
 
@@ -126,7 +138,9 @@ td.num, th.num { text-align: right; }
 <script>
 const CFG = Object.assign({ apiUrl: "", swishNumber: "1234567890" }, window.PLATTIFIERA_CONFIG || {});
 // 30/60 are test orders from before plates were corrected to 29 × 29 pegs
-const PACKS = { 29: { name: "Litet paket", plates: 1 }, 58: { name: "Stort paket", plates: 4 }, 30: { name: "Litet paket (gammalt 30 × 30)", plates: 1 }, 60: { name: "Stort paket (gammalt 60 × 60)", plates: 4 } };
+const PACKS = { 29: { name: "Litet paket", plates: 1, price: 199 }, 58: { name: "Stort paket", plates: 4, price: 349 }, 30: { name: "Litet paket (gammalt 30 × 30)", plates: 1, price: 199 }, 60: { name: "Stort paket (gammalt 60 × 60)", plates: 4, price: 349 } };
+const COMPANY = { name: "Hendar Ventures AB", orgnr: "559503-1773", vat: "SE559503177301", address: "Enbärsvägen 28, 448 37 Floda", email: "hej@plattifiera.se", web: "plattifiera.se" };
+const VAT_RATE = 0.25, PAID = ["Betald","Packad","Skickad"];
 const PLATE = 29, PEG_MM = 5;
 const STATUS_CLASS = { "Väntar på betalning": "s-wait", "Betald": "s-paid", "Packad": "s-packed", "Skickad": "s-sent", "Makulerad": "s-void" };
 const PALETTE = // Hama midi colours we stock (numbers are Hama colour numbers; hex values are approximations)
@@ -161,7 +175,7 @@ function demoOrders(){
     const h=Math.pow(u*u+v*v-1,3)-u*u*v*v*v<0; g+= h ? (x<S/2&&y<S*.45?"H":"F") : "Q"; } return g; };
   const now=Date.now(), mk=(id,st,name,city,size,h,tr="")=>({ orderId:id, created:new Date(now-h*3600e3).toISOString(), status:st, name, email:name.split(" ")[0].toLowerCase()+"@exempel.se",
     phone:"070-000 00 00", address:"Exempelgatan 1", zip:"123 45", city, packs:PACKS[size].name, subtotal:size===29?199:349, shipping:49, total:(size===29?199:349)+49,
-    items:[{size,name:"Exempelhjärta",grid:heart(size),price:size===29?199:349}], tracking:tr, note:"", updated:"" });
+    items:[{size,name:"Exempelhjärta",grid:heart(size),price:size===29?199:349}], tracking:tr, note:"", updated:"", paidAt:PAID.includes(st)?new Date(now-(h-1)*3600e3).toISOString():"" });
   return [mk("PL-1004","Väntar på betalning","Exempel Andersson","Lerum",29,2), mk("PL-1003","Betald","Exempel Berg","Alingsås",58,20),
           mk("PL-1002","Packad","Exempel Carlsson","Göteborg",29,40), mk("PL-1001","Skickad","Exempel Dahl","Floda",58,70,"00340434161234567890")];
 }
@@ -187,7 +201,7 @@ $("#q").oninput = renderList; $("#f").onchange = renderList;
 /* ---------- rendering ---------- */
 function pill(st){ return `<span class="pill ${STATUS_CLASS[st]||""}">${st}</span>`; }
 function esc(s){ return String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function render(){ renderStats(); renderList(); renderDetail(); renderPick(); }
+function render(){ renderStats(); renderList(); renderDetail(); renderPick(); renderBooks(); }
 function renderStats(){
   const by = s => orders.filter(o=>o.status===s), paidish = orders.filter(o=>["Betald","Packad","Skickad"].includes(o.status));
   const tiles = [
@@ -225,11 +239,12 @@ function renderDetail(){
         <dt>E-post</dt><dd>${esc(o.email)}</dd><dt>Telefon</dt><dd>${esc(o.phone)}</dd></dl></div>
       <div><h3>Betalning</h3><dl>
         <dt>Varor</dt><dd>${kr(o.subtotal)}</dd><dt>Frakt</dt><dd>${o.shipping?kr(o.shipping):"Fri frakt"}</dd><dt>Totalt</dt><dd><strong>${kr(o.total)}</strong></dd>
-        <dt>Swish-meddelande</dt><dd>${esc(o.orderId)}</dd><dt>Skapad</dt><dd>${dt(o.created)}</dd></dl></div>
+        <dt>Swish-meddelande</dt><dd>${esc(o.orderId)}</dd><dt>Skapad</dt><dd>${dt(o.created)}</dd>${PAID.includes(o.status)?`<dt>Betald</dt><dd>${dt(paidDate(o))}</dd>`:""}</dl></div>
     </div>
     <div class="actions">
       ${next ? `<button class="btn" type="button" data-status="${next}">Markera som ${next.toLowerCase()}</button>` : ""}
       <label class="note" for="tracking">Fraktnummer</label><input id="tracking" value="${esc(o.tracking)}" style="min-width:180px">
+      ${PAID.includes(o.status) ? `<button class="btn ghost" type="button" id="receiptBtn">Kvitto (PDF)</button>` : ""}
       ${o.status!=="Makulerad" && o.status!=="Skickad" ? `<button class="btn ghost" type="button" data-status="Makulerad">Makulera</button>` : ""}
     </div>
     <div><label class="note" for="note">Intern anteckning</label><textarea id="note" rows="2" style="width:100%">${esc(o.note)}</textarea>
@@ -237,6 +252,7 @@ function renderDetail(){
     <div id="items"></div>`;
   box.querySelectorAll("[data-status]").forEach(b => b.onclick = () => update(o, { status: b.dataset.status, tracking: $("#tracking").value, note: $("#note").value }));
   $("#saveNote").onclick = () => update(o, { tracking: $("#tracking").value, note: $("#note").value });
+  if($("#receiptBtn")) $("#receiptBtn").onclick = () => { const doc=newDoc(); if(!doc) return; receiptPage(doc, o); doc.save(`Kvitto ${o.orderId}.pdf`); };
   const items = $("#items");
   o.items.forEach((it, n) => {
     const d = document.createElement("div"); d.className = "item";
@@ -366,6 +382,83 @@ function exportPdf(o, it){
   doc.save(`${o.orderId}-${it.size}x${it.size}.pdf`);
 }
 function alertMsg(m){ const s=$("#saveMsg"); if(s) s.textContent=m; }
+
+/* ---------- bookkeeping: receipts, monthly CSV, VAT summary ---------- */
+function paidDate(o){ return o.paidAt || o.updated || o.created; }
+function vatSplit(t){ const ex=Math.round(t/(1+VAT_RATE)*100)/100; return { ex, vat: Math.round((t-ex)*100)/100 }; }
+function monthKey(iso){ const d=new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; }
+function monthName(k){ const [y,m]=k.split("-").map(Number); return new Date(y,m-1,1).toLocaleDateString("sv-SE",{month:"long",year:"numeric"}); }
+const ymd = iso => { const d=new Date(iso); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const num = n => (Math.round(n*100)/100).toFixed(2).replace(".",",");
+const money = n => num(n)+" kr";
+function itemLines(o){
+  const l=(o.items||[]).map(it=>({ text:`${(PACKS[it.size]||{name:"Paket"}).name} ${it.size} × ${it.size}${it.plates===false?", utan plattor":""}: ${it.name}`, price: it.price!=null ? it.price : (PACKS[it.size]||{price:0}).price }));
+  if(o.shipping) l.push({ text:"Frakt", price:o.shipping });
+  return l;
+}
+function paidInMonth(k){ return orders.filter(o=>PAID.includes(o.status) && monthKey(paidDate(o))===k).sort((a,b)=>paidDate(a)<paidDate(b)?-1:1); }
+function renderBooks(){
+  const sel=$("#month"), keep=sel.value, months=[...new Set(orders.filter(o=>PAID.includes(o.status)).map(o=>monthKey(paidDate(o))))].sort().reverse();
+  sel.innerHTML = months.map(k=>`<option value="${k}">${monthName(k)}</option>`).join("") || `<option value="">Inga betalda ordrar än</option>`;
+  if(months.includes(keep)) sel.value=keep;
+  const list=sel.value?paidInMonth(sel.value):[], tot=list.reduce((s,o)=>s+o.total,0), v=vatSplit(tot);
+  const sumVat=list.reduce((s,o)=>s+vatSplit(o.total).vat,0), sumEx=tot-sumVat;
+  $("#bookStats").innerHTML=[[list.length,"Kvitton"],[kr(sumEx),"Försäljning exkl. moms"],[kr(sumVat),"Utgående moms 25 %"],[kr(tot),"Totalt inkl. moms"]]
+    .map(([a,b])=>`<div class="stat"><div class="v">${a}</div><div class="l">${b}</div></div>`).join("");
+  $("#bookRows").innerHTML = list.map(o=>{ const s=vatSplit(o.total); return `<tr><td>${ymd(paidDate(o))}</td><td>${esc(o.orderId)}</td><td>${esc(o.name)}</td><td class="num">${kr(s.ex)}</td><td class="num">${kr(s.vat)}</td><td class="num"><strong>${kr(o.total)}</strong></td></tr>`; }).join("")
+    || `<tr><td colspan="6" class="empty">Inga betalda ordrar den här månaden.</td></tr>`;
+  ["csvBtn","sumBtn","receiptsBtn"].forEach(id=>$("#"+id).disabled=!list.length);
+}
+$("#month").onchange=renderBooks;
+function download(blob, name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }
+$("#csvBtn").onclick=()=>{
+  const k=$("#month").value, rows=[["Betalningsdatum","Kvittonummer","Kund","Varor inkl. moms","Frakt inkl. moms","Försäljning exkl. moms (3001)","Utgående moms 25 % (2611)","Totalt inkl. moms (1930)","Betalsätt"]];
+  for(const o of paidInMonth(k)){ const s=vatSplit(o.total); rows.push([ymd(paidDate(o)), o.orderId, o.name, num(o.subtotal), num(o.shipping||0), num(s.ex), num(s.vat), num(o.total), "Swish"]); }
+  const csv="\ufeff"+rows.map(r=>r.map(v=>{ v=String(v); return /[;"\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v; }).join(";")).join("\r\n");
+  download(new Blob([csv],{type:"text/csv;charset=utf-8"}), `plattifiera-forsaljning-${k}.csv`);
+};
+function newDoc(){ if(!window.jspdf){ alertMsg("PDF-biblioteket kunde inte laddas."); return null; } return new window.jspdf.jsPDF({unit:"mm",format:"a4"}); }
+function receiptPage(doc, o){
+  const ink=[29,35,49], muted=[92,101,120], L=20, R=190;
+  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(22); doc.text("Plattifiera", L, 26);
+  const wp=doc.getStringUnitWidth("Plattifiera")*22/doc.internal.scaleFactor; doc.setTextColor(43,84,214); doc.setFontSize(12); doc.text(".se", L+wp+.5, 26);
+  doc.setTextColor(...ink); doc.setFontSize(18); doc.text("Kvitto", R, 24, {align:"right"});
+  doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(...muted);
+  doc.text(`Kvittonummer: ${o.orderId}`, R, 31, {align:"right"}); doc.text(`Datum: ${ymd(paidDate(o))}`, R, 36, {align:"right"});
+  let y=52; doc.setFontSize(10);
+  doc.setFont("helvetica","bold"); doc.setTextColor(...ink); doc.text("Säljare", L, y); doc.text("Kund", 115, y);
+  doc.setFont("helvetica","normal");
+  [COMPANY.name, `Org.nr ${COMPANY.orgnr}`, `Momsreg.nr ${COMPANY.vat}`, COMPANY.address, COMPANY.email].forEach((t,i)=>doc.text(t, L, y+6+i*5));
+  [o.name, o.address, `${o.zip} ${o.city}`, o.email].forEach((t,i)=>doc.text(String(t||""), 115, y+6+i*5));
+  y=92; doc.setFont("helvetica","bold"); doc.text("Beskrivning", L, y); doc.text("Antal", 150, y, {align:"right"}); doc.text("Pris inkl. moms", R, y, {align:"right"});
+  doc.setDrawColor(...ink); doc.setLineWidth(.5); doc.line(L, y+2, R, y+2); doc.setFont("helvetica","normal"); y+=8;
+  for(const l of itemLines(o)){ const t=doc.splitTextToSize(l.text, 115); doc.text(t, L, y); doc.text("1", 150, y, {align:"right"}); doc.text(money(l.price), R, y, {align:"right"});
+    y+=t.length*5+2; doc.setDrawColor(220,225,234); doc.setLineWidth(.2); doc.line(L, y-3, R, y-3); y+=2; }
+  const s=vatSplit(o.total); y+=4;
+  [["Summa exkl. moms", money(s.ex)], ["Moms 25 %", money(s.vat)]].forEach(([a,b])=>{ doc.text(a, 130, y); doc.text(b, R, y, {align:"right"}); y+=6; });
+  doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.text("Totalt", 130, y+2); doc.text(money(o.total), R, y+2, {align:"right"});
+  doc.setFont("helvetica","normal"); doc.setFontSize(10); y+=9; doc.text("Betalt med", 130, y); doc.text("Swish", R, y, {align:"right"});
+  doc.setTextColor(...muted); doc.setFontSize(9);
+  doc.text(`Tack för din beställning! Reklamation: ${COMPANY.email}. Köpvillkor: ${COMPANY.web}/villkor.html`, L, 280);
+}
+$("#receiptsBtn").onclick=()=>{ const k=$("#month").value, doc=newDoc(); if(!doc) return; paidInMonth(k).forEach((o,i)=>{ if(i) doc.addPage(); receiptPage(doc,o); }); doc.save(`plattifiera-kvitton-${k}.pdf`); };
+$("#sumBtn").onclick=()=>{
+  const k=$("#month").value, list=paidInMonth(k), doc=newDoc(); if(!doc) return;
+  const ink=[29,35,49], muted=[92,101,120], L=20, R=190;
+  doc.setFont("helvetica","bold"); doc.setFontSize(18); doc.setTextColor(...ink); doc.text(`Momsunderlag ${monthName(k)}`, L, 26);
+  doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(...muted);
+  doc.text(`${COMPANY.name} · Org.nr ${COMPANY.orgnr} · Momsreg.nr ${COMPANY.vat}`, L, 33); doc.text(`Utskrivet ${ymd(new Date().toISOString())} från plattifiera.se/admin`, L, 38);
+  const tot=list.reduce((s,o)=>s+o.total,0), vat=list.reduce((s,o)=>s+vatSplit(o.total).vat,0), goods=list.reduce((s,o)=>s+o.subtotal,0), ship=list.reduce((s,o)=>s+(o.shipping||0),0);
+  let y=52; doc.setTextColor(...ink); doc.setFontSize(11);
+  [["Antal kvitton", String(list.length)],["Varor inkl. moms", money(goods)],["Frakt inkl. moms", money(ship)],["Försäljning exkl. moms (25 %)", money(tot-vat)],["Utgående moms 25 %", money(vat)],["Totalt inkl. moms (Swish)", money(tot)]]
+    .forEach(([a,b],i)=>{ doc.setFont("helvetica", i>=4?"bold":"normal"); doc.text(a, L, y); doc.text(b, R, y, {align:"right"}); doc.setDrawColor(220,225,234); doc.setLineWidth(.2); doc.line(L, y+2, R, y+2); y+=8; });
+  y+=8; doc.setFont("helvetica","bold"); doc.setFontSize(10);
+  ["Datum","Kvitto","Kund","Exkl. moms","Moms","Totalt"].forEach((h,i)=>doc.text(h, [L,45,70,150,170,R][i], y, i>=3?{align:"right"}:undefined));
+  doc.setFont("helvetica","normal"); y+=6;
+  for(const o of list){ if(y>280){ doc.addPage(); y=20; } const s=vatSplit(o.total);
+    [ymd(paidDate(o)), o.orderId, String(o.name).slice(0,34), num(s.ex), num(s.vat), num(o.total)].forEach((t,i)=>doc.text(t, [L,45,70,150,170,R][i], y, i>=3?{align:"right"}:undefined)); y+=5.5; }
+  doc.save(`plattifiera-momsunderlag-${k}.pdf`);
+};
 
 if(demo || KEY) load();
 </script>

@@ -117,6 +117,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 #crop { width: 100%; border-radius: 10px; cursor: grab; touch-action: none; background: var(--board); }
 #crop:active { cursor: grabbing; }
 #crop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.seg .btn { align-self: flex-start; }
+.seg select { font: 14px var(--font-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%; }
 details.adjust summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .adjgrid { display: grid; gap: 10px; margin-top: 10px; justify-items: stretch; }
 .adjgrid .btn { justify-self: start; }
@@ -241,6 +244,13 @@ footer.site a { color: var(--ink); }
         <div>
           <div class="rangehead"><label class="lbl" for="maxc">Antal färger</label><output id="maxcOut" for="maxc">8</output></div>
           <input type="range" id="maxc" min="2" max="24" value="8">
+        </div>
+        <div class="seg">
+          <button class="btn ghost small" id="segBtn" type="button">Frilägg motivet med AI</button>
+          <label class="check" id="segOnWrap" hidden><input type="checkbox" id="segOn" checked> <span>Använd friläggningen</span></label>
+          <div id="segBgWrap" hidden><label class="lbl" for="segBg">Bakgrund runt motivet</label>
+            <select id="segBg"><option value="">Tom, inga pärlor</option></select></div>
+          <p class="note" id="segNote">Hittar huvudmotivet, till exempel ett djur eller en person, och tar bort resten av bilden. Första gången laddas en AI-modell på 44 MB ned, sedan går det snabbt.</p>
         </div>
         <label class="check"><input type="checkbox" id="rmbg" checked> <span>Ta bort enfärgad bakgrund, till exempel vit runt en produktbild</span></label>
         <label class="check"><input type="checkbox" id="despeckle" checked> <span>Städa bort enstaka pärlor <span class="note">(lugnare mönster, lättare att pärla)</span></span></label>
@@ -525,10 +535,11 @@ function build(){
   const S=pack, k=Math.max(4,Math.round(360/S)), {side,sx,sy}=cropRect();
   const cv=document.createElement("canvas"); cv.width=cv.height=S*k;
   // draw the whole image placed under the square; anything outside the image stays transparent = empty pegs
-  const c=cv.getContext("2d"), sc=cv.width/side; c.imageSmoothingQuality="high";
-  c.drawImage(img, -sx*sc, -sy*sc, img.width*sc, img.height*sc);
+  const c=cv.getContext("2d"), sc=cv.width/side, seg=segActive(); c.imageSmoothingQuality="high";
+  c.drawImage(seg?segImg:img, -sx*sc, -sy*sc, img.width*sc, img.height*sc);
   adjustColors(c, cv.width, cv.height);
-  const cells=sampleCells(cv,S,S); if($("#rmbg").checked && !imgTransparentEdge) removeBackground(cells,S,S);
+  if(seg && $("#segBg").value!==""){ c.globalCompositeOperation="destination-over"; c.fillStyle=PALETTE[+$("#segBg").value].hex; c.fillRect(0,0,cv.width,cv.height); c.globalCompositeOperation="source-over"; }
+  const cells=sampleCells(cv,S,S); if(!seg && $("#rmbg").checked && !imgTransparentEdge) removeBackground(cells,S,S);
   let g=quantize(cells,+$("#maxc").value,S,$("#dither").checked); if($("#despeckle").checked) g=despeckle(g,S,S);
   W=H=S; grid=g; undo=[]; refresh(); drawCrop();
 }
@@ -547,7 +558,7 @@ function drawCrop(){
   const cw=Math.min($("#cropWrap").clientWidth, 400), sc=Math.min(cw/uw, 260/uh), w=Math.round(uw*sc), h=Math.round(uh*sc), dpr=window.devicePixelRatio||1;
   cropCv.style.width=w+"px"; cropCv.style.height=h+"px"; cropCv.width=w*dpr; cropCv.height=h*dpr;
   const c=cropCv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
-  c.drawImage(img,-ux*sc,-uy*sc,img.width*sc,img.height*sc);
+  c.drawImage(segActive()?segImg:img,-ux*sc,-uy*sc,img.width*sc,img.height*sc);
   const x=(sx-ux)*sc, y=(sy-uy)*sc, s=side*sc;
   c.fillStyle="rgba(10,14,25,.55)"; c.beginPath(); c.rect(0,0,w,h); c.rect(x,y,s,s); c.fill("evenodd");
   c.strokeStyle="#FFFFFF"; c.lineWidth=2; c.strokeRect(x+1,y+1,s-2,s-2);
@@ -685,7 +696,7 @@ function loadFile(file){
   const r=new FileReader();
   r.onload=()=>{ const im=new Image(); im.onload=()=>{
       img=im; imgName=file.name.replace(/\.[^.]+$/,"") || "Min bild";
-      $("#dropTitle").textContent="Byt bild"; panX=panY=.5; $("#zoom").value="100"; setupZoom();
+      $("#dropTitle").textContent="Byt bild"; panX=panY=.5; $("#zoom").value="100"; resetSeg(); setupZoom();
       build(); setStatus("Klart. Flytta utsnittet, zooma och välj antal färger tills du är nöjd. Beställ sedan paketet nedan.");
     }; im.onerror=()=>setStatus("Bilden kunde inte läsas. Prova en annan fil.", true); im.src=r.result; };
   r.readAsDataURL(file);
@@ -699,6 +710,59 @@ document.addEventListener("paste",e=>{ const f=[...(e.clipboardData?.files||[])]
 let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
 $("#zoom").oninput=()=>{ zoomLabel(); rebuild(); };
 $("#rmbg").onchange=build;
+
+/* ---------- AI cut-out: finds the main subject (Silueta / U²-Net model, run in the browser with ONNX Runtime) ---------- */
+const SEG = Object.assign({
+  ort: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/",
+  model: "https://cdn.jsdelivr.net/npm/@rmbg/model-silueta@0.0.1/silueta-", parts: 5, bytes: 44173029,
+}, CFG.segmentation || {});
+let segSession=null, segImg=null;
+function segActive(){ return !!segImg && $("#segOn").checked; }
+function resetSeg(){ segImg=null; $("#segOnWrap").hidden=true; $("#segBgWrap").hidden=true; $("#segBtn").disabled=false; $("#segBtn").textContent="Frilägg motivet med AI"; $("#rmbg").disabled=false; }
+[["",null],...["Vit","Creme","Ljusblå","Pastellgrön","Ljusgrå","Svart"].map(n=>[n,PALETTE.findIndex(p=>p.name===n)])].forEach(([n,i])=>{
+  if(i==null) return; const o=document.createElement("option"); o.value=i; o.textContent=`${PALETTE[i].n} ${n}`; $("#segBg").append(o); });
+function loadScript(src){ return new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.onload=res; el.onerror=()=>rej(new Error("script")); document.head.append(el); }); }
+async function segSessionGet(progress){
+  if(segSession) return segSession;
+  if(!window.ort) await loadScript(SEG.ort+"ort.wasm.min.js");
+  ort.env.wasm.wasmPaths=SEG.ort; ort.env.wasm.numThreads=1;
+  const chunks=[]; let got=0;
+  for(let i=1;i<=SEG.parts;i++){
+    const r=await fetch(SEG.model+i+".onnx"); if(!r.ok) throw new Error("model "+r.status);
+    const rd=r.body.getReader(); for(;;){ const {done,value}=await rd.read(); if(done) break; chunks.push(value); got+=value.length; progress(got/SEG.bytes); }
+  }
+  const buf=new Uint8Array(got); let o=0; for(const ch of chunks){ buf.set(ch,o); o+=ch.length; }
+  segSession=await ort.InferenceSession.create(buf,{executionProviders:["wasm"]});
+  return segSession;
+}
+async function runSegmentation(){
+  const btn=$("#segBtn"), note=$("#segNote"); btn.disabled=true;
+  try{
+    const sess=await segSessionGet(f=>{ btn.textContent=`Laddar AI-modellen… ${Math.min(99,Math.round(f*100))} %`; });
+    btn.textContent="Letar efter motivet…"; await new Promise(r=>setTimeout(r,30));
+    const S=320, c=document.createElement("canvas"); c.width=c.height=S; const x=c.getContext("2d"); x.drawImage(img,0,0,S,S);
+    const d=x.getImageData(0,0,S,S).data, f=new Float32Array(3*S*S), m=[.485,.456,.406], sd=[.229,.224,.225];
+    for(let i=0;i<S*S;i++) for(let k=0;k<3;k++) f[k*S*S+i]=(d[i*4+k]/255-m[k])/sd[k];
+    const out=await sess.run({[sess.inputNames[0]]:new ort.Tensor("float32",f,[1,3,S,S])}), o=out[sess.outputNames[0]].data;
+    let mn=Infinity, mx=-Infinity; for(const v of o){ if(v<mn) mn=v; if(v>mx) mx=v; }
+    // sharpen the soft mask so the cut-out edge is crisp at bead size
+    const mc=document.createElement("canvas"); mc.width=mc.height=S; const mx2=mc.getContext("2d"), md=mx2.createImageData(S,S);
+    for(let i=0;i<S*S;i++){ const v=(o[i]-mn)/((mx-mn)||1), a=Math.max(0,Math.min(1,(v-.35)/.3)); md.data[i*4+3]=a*255; }
+    mx2.putImageData(md,0,0);
+    const sc=Math.min(1,1600/Math.max(img.width,img.height)), w=Math.round(img.width*sc), h=Math.round(img.height*sc);
+    const cut=document.createElement("canvas"); cut.width=w; cut.height=h; const cx=cut.getContext("2d");
+    cx.drawImage(img,0,0,w,h); cx.globalCompositeOperation="destination-in"; cx.imageSmoothingQuality="high"; cx.drawImage(mc,0,0,w,h);
+    segImg=cut; $("#segOn").checked=true; $("#segOnWrap").hidden=false; $("#segBgWrap").hidden=false; $("#rmbg").disabled=true;
+    btn.textContent="Friläggning klar"; note.textContent="Klart. Dra och zooma utsnittet så att motivet fyller plattan. Välj bakgrund om plattan inte ska ha tomma piggar runt motivet.";
+    build();
+  }catch(e){
+    btn.disabled=false; btn.textContent="Försök igen";
+    note.textContent = window.claude?.use ? "Friläggningen kan inte köras i den här förhandsvisningen. Den fungerar på plattifiera.se." : "AI-modellen kunde inte laddas. Kontrollera internetanslutningen och försök igen.";
+  }
+}
+$("#segBtn").onclick=runSegmentation;
+$("#segOn").onchange=()=>{ $("#segBgWrap").hidden=!$("#segOn").checked; $("#rmbg").disabled=$("#segOn").checked; build(); };
+$("#segBg").onchange=build;
 ["#despeckle","#dither"].forEach(id=>$(id).onchange=build);
 ["bright","contrast","satur"].forEach(id=>$("#"+id).oninput=e=>{ $("#"+id+"Out").textContent=(e.target.value>0?"+":"")+e.target.value; rebuild(); });
 $("#adjReset").onclick=()=>{ ["bright","contrast","satur"].forEach(id=>{ $("#"+id).value="0"; $("#"+id+"Out").textContent="0"; }); build(); };
