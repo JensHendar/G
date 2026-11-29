@@ -219,6 +219,7 @@ footer.site a { color: var(--ink); }
           <div class="rangehead"><label class="lbl" for="maxc">Antal färger</label><output id="maxcOut" for="maxc">8</output></div>
           <input type="range" id="maxc" min="2" max="24" value="8">
         </div>
+        <label class="check"><input type="checkbox" id="rmbg" checked> <span>Ta bort enfärgad bakgrund, till exempel vit runt en produktbild</span></label>
       </div>
       <p class="status" id="status" aria-live="polite"></p>
       <p class="note">Bäst resultat får du med tydliga motiv och få färger, till exempel teckningar, figurer och logotyper.</p>
@@ -391,15 +392,26 @@ function sampleCells(cv, w, h){
   return cells;
 }
 function removeBackground(cells, w, h){
-  const border=[]; for(let x=0;x<w;x++) border.push(x,(h-1)*w+x); for(let y=0;y<h;y++) border.push(y*w, y*w+w-1);
-  const edge=border.map(i=>cells[i]).filter(Boolean); if(!edge.length) return;
-  // most common edge colour (bucketed) is the background
-  const buckets=new Map(); for(const c of edge){ const k=c.map(v=>Math.round(v/8)).join(","); const e=buckets.get(k)||{n:0,c}; e.n++; buckets.set(k,e); }
-  const ref=[...buckets.values()].sort((a,b)=>b.n-a.n)[0].c, T=15*15, seen=new Uint8Array(w*h), q=[];
-  for(const i of border) if(!seen[i] && cells[i] && dist(cells[i],ref)<T){ seen[i]=1; q.push(i); }
+  // walk in from the board's edge through empty pegs; the image colours met first are its background
+  const N4=[[1,0],[-1,0],[0,1],[0,-1]], seen=new Uint8Array(w*h), open=[], edge=[];
+  for(let x=0;x<w;x++) open.push(x,(h-1)*w+x); for(let y=0;y<h;y++) open.push(y*w, y*w+w-1);
+  for(const i of open) seen[i]=1;
+  for(let k=0;k<open.length;k++){ const i=open[k];
+    if(cells[i]){ edge.push(i); continue; }
+    const x=i%w, y=(i/w)|0;
+    for(const [dx,dy] of N4){ const nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue; const j=ny*w+nx; if(!seen[j]){ seen[j]=1; open.push(j); } } }
+  if(!edge.length) return;
+  const buckets=new Map(); for(const i of edge){ const c=cells[i], k=c.map(v=>Math.round(v/8)).join(","); const e=buckets.get(k)||{n:0,c}; e.n++; buckets.set(k,e); }
+  const ref=[...buckets.values()].sort((a,b)=>b.n-a.n)[0].c, T=15*15, done=new Uint8Array(w*h), q=[];
+  for(const i of edge) if(dist(cells[i],ref)<T){ done[i]=1; q.push(i); }
   while(q.length){ const i=q.pop(), x=i%w, y=(i/w)|0; cells[i]=null;
-    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue; const j=ny*w+nx;
-      if(!seen[j] && cells[j] && dist(cells[j],ref)<T){ seen[j]=1; q.push(j); } } }
+    for(const [dx,dy] of N4){ const nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue; const j=ny*w+nx;
+      if(!done[j] && cells[j] && dist(cells[j],ref)<T){ done[j]=1; q.push(j); } } }
+  // one pass over the cut edge: blended pixels still fairly close to the background go too
+  const halo=[];
+  for(let i=0;i<w*h;i++){ if(!cells[i] || dist(cells[i],ref)>=32*32) continue; const x=i%w, y=(i/w)|0;
+    if(N4.some(([dx,dy])=>{ const nx=x+dx, ny=y+dy; return nx>=0&&ny>=0&&nx<w&&ny<h&&done[ny*w+nx]; })) halo.push(i); }
+  for(const i of halo) cells[i]=null;
 }
 function quantize(cells, maxColors){
   const idxs=[], D=[]; cells.forEach((c,i)=>{ if(c){ idxs.push(i); D.push(PALETTE.map(p=>dist(c,p.lab))); } });
@@ -437,7 +449,8 @@ function build(){
   // draw the whole image placed under the square; anything outside the image stays transparent = empty pegs
   const c=cv.getContext("2d"), sc=cv.width/side; c.imageSmoothingQuality="high";
   c.drawImage(img, -sx*sc, -sy*sc, img.width*sc, img.height*sc);
-  W=H=S; grid=quantize(sampleCells(cv,S,S),+$("#maxc").value); undo=[]; refresh(); drawCrop();
+  const cells=sampleCells(cv,S,S); if($("#rmbg").checked && !imgTransparentEdge) removeBackground(cells,S,S);
+  W=H=S; grid=quantize(cells,+$("#maxc").value); undo=[]; refresh(); drawCrop();
 }
 
 /* ---------- crop: zoom + pan ---------- */
@@ -473,7 +486,16 @@ cropCv.addEventListener("keydown",e=>{ const d={ArrowLeft:[-1,0],ArrowRight:[1,0
   e.preventDefault(); const {side}=cropRect(), fx=img.width>=side?1:-1, fy=img.height>=side?1:-1;
   panX=Math.min(1,Math.max(0,panX+fx*d[0]*.05)); panY=Math.min(1,Math.max(0,panY+fy*d[1]*.05)); drawCrop(); rebuild(); });
 // zoom below 100 % shrinks the image until the whole of it fits inside the square
+// images whose own edge is already see-through need no background removal
+let imgTransparentEdge=false;
+function checkTransparentEdge(){
+  const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d"); x.drawImage(img,0,0,64,64);
+  const d=x.getImageData(0,0,64,64).data; let n=0, t=0;
+  for(let i=0;i<64;i++) for(const [px,py] of [[i,0],[i,63],[0,i],[63,i]]){ n++; if(d[(py*64+px)*4+3]<128) t++; }
+  imgTransparentEdge = t/n > .3;
+}
 function setupZoom(){
+  checkTransparentEdge();
   const z=$("#zoom"), fit=Math.floor(100*Math.min(img.width,img.height)/Math.max(img.width,img.height));
   z.min=String(Math.min(100,fit)); if(+z.value<+z.min) z.value=z.min; zoomLabel();
   $("#fitBtn").hidden=fit>=100; $("#zoomNote").hidden=fit>=100;
@@ -586,6 +608,7 @@ drop.addEventListener("drop",e=>{ e.preventDefault(); loadFile(e.dataTransfer.fi
 document.addEventListener("paste",e=>{ const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith("image/")); if(f) loadFile(f); });
 let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
 $("#zoom").oninput=()=>{ zoomLabel(); rebuild(); };
+$("#rmbg").onchange=build;
 document.querySelectorAll('input[name="pack"]').forEach(r=>r.onchange=()=>{ pack=+r.value; build(); });
 document.querySelectorAll(".pk-price").forEach(el=>{ const S=+el.dataset.size; el.textContent=kr(PACKS[S].price); });
 $("#maxc").oninput=e=>{ $("#maxcOut").textContent=e.target.value; rebuild(); };
@@ -767,7 +790,7 @@ new MutationObserver(draw).observe(document.documentElement,{attributes:true,att
 /* ---------- example image so the page opens with a real result ---------- */
 (function example(){
   const c=document.createElement("canvas"); c.width=c.height=320; const x=c.getContext("2d");
-  x.fillStyle="#8FB8E8"; x.fillRect(0,0,320,320); x.fillStyle="#7CC46A"; x.fillRect(0,262,320,58);
+  
   x.fillStyle="#D9262E"; x.beginPath(); x.moveTo(160,292); x.bezierCurveTo(70,240,40,150,70,105); x.bezierCurveTo(100,70,220,70,250,105); x.bezierCurveTo(280,150,250,240,160,292); x.fill();
   x.fillStyle="#F7E36B"; for(const [sx,sy] of [[110,130],[160,120],[210,130],[95,175],[135,165],[185,165],[225,175],[120,210],[160,205],[200,210],[140,245],[180,245]]){ x.beginPath(); x.ellipse(sx,sy,6,9,0,0,7); x.fill(); }
   x.fillStyle="#3BA34B"; for(const a of [-1.1,-0.4,0.4,1.1]){ x.save(); x.translate(160,92); x.rotate(a); x.beginPath(); x.ellipse(0,-22,16,34,0,0,7); x.fill(); x.restore(); }
