@@ -117,6 +117,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 #crop { width: 100%; border-radius: 10px; cursor: grab; touch-action: none; background: var(--board); }
 #crop:active { cursor: grabbing; }
 #crop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.adjust summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.adjgrid { display: grid; gap: 10px; margin-top: 10px; justify-items: stretch; }
+.adjgrid .btn { justify-self: start; }
 .packs { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .packs legend { padding: 0; }
 .pack { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; position: relative; }
@@ -240,6 +243,17 @@ footer.site a { color: var(--ink); }
           <input type="range" id="maxc" min="2" max="24" value="8">
         </div>
         <label class="check"><input type="checkbox" id="rmbg" checked> <span>Ta bort enfärgad bakgrund, till exempel vit runt en produktbild</span></label>
+        <label class="check"><input type="checkbox" id="despeckle" checked> <span>Städa bort enstaka pärlor <span class="note">(lugnare mönster, lättare att pärla)</span></span></label>
+        <label class="check"><input type="checkbox" id="dither"> <span>Mjuka övergångar <span class="note">(blandar två färger i himmel, hud och skuggor; bäst för foton)</span></span></label>
+        <details class="adjust">
+          <summary>Justera ljus och färg</summary>
+          <div class="adjgrid">
+            <div><div class="rangehead"><label class="lbl" for="bright">Ljusstyrka</label><output id="brightOut" for="bright">0</output></div><input type="range" id="bright" min="-50" max="50" value="0"></div>
+            <div><div class="rangehead"><label class="lbl" for="contrast">Kontrast</label><output id="contrastOut" for="contrast">0</output></div><input type="range" id="contrast" min="-50" max="50" value="0"></div>
+            <div><div class="rangehead"><label class="lbl" for="satur">Färgmättnad</label><output id="saturOut" for="satur">0</output></div><input type="range" id="satur" min="-50" max="80" value="0"></div>
+            <button class="btn ghost small" id="adjReset" type="button">Återställ</button>
+          </div>
+        </details>
       </div>
       <p class="status" id="status" aria-live="polite"></p>
       <p class="note">Bäst resultat får du med tydliga motiv och få färger, till exempel teckningar, figurer och logotyper.</p>
@@ -450,7 +464,7 @@ function removeBackground(cells, w, h){
     if(N4.some(([dx,dy])=>{ const nx=x+dx, ny=y+dy; return nx>=0&&ny>=0&&nx<w&&ny<h&&done[ny*w+nx]; })) halo.push(i); }
   for(const i of halo) cells[i]=null;
 }
-function quantize(cells, maxColors){
+function quantize(cells, maxColors, w, dither){
   const idxs=[], D=[]; cells.forEach((c,i)=>{ if(c){ idxs.push(i); D.push(PALETTE.map(p=>dist(c,p.lab))); } });
   const out=new Int16Array(cells.length).fill(-1); if(!idxs.length) return out;
   // greedy: add the palette colour that lowers total error the most, so small details like eyes survive
@@ -460,8 +474,35 @@ function quantize(cells, maxColors){
     for(let p=0;p<PALETTE.length;p++){ if(kept.includes(p)) continue; let e=0; for(let j=0;j<idxs.length;j++) e+=Math.min(cur[j],D[j][p]); if(e<bestErr){bestErr=e;best=p;} }
     kept.push(best); for(let j=0;j<idxs.length;j++) cur[j]=Math.min(cur[j],D[j][best]); if(bestErr<1) break;
   }
-  idxs.forEach((i,j)=>{ let b=kept[0],bd=Infinity; for(const p of kept) if(D[j][p]<bd){bd=D[j][p];b=p;} out[i]=b; });
+  if(!dither){ idxs.forEach((i,j)=>{ let b=kept[0],bd=Infinity; for(const p of kept) if(D[j][p]<bd){bd=D[j][p];b=p;} out[i]=b; }); return out; }
+  // Floyd–Steinberg in Lab: push each bead's colour error onto its neighbours (damped, to keep noise down)
+  const lab=cells.map(c=>c?c.slice():null), h=cells.length/w, near=c=>{ let b=kept[0],bd=Infinity; for(const p of kept){ const d=dist(c,PALETTE[p].lab); if(d<bd){bd=d;b=p;} } return b; };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const i=y*w+x, c=lab[i]; if(!c) continue;
+    const p=near(c); out[i]=p; const e=[0,1,2].map(k=>(c[k]-PALETTE[p].lab[k])*.75);
+    for(const [dx,dy,f] of [[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]]){ const nx=x+dx, ny=y+dy; if(nx<0||nx>=w||ny>=h) continue; const n=lab[ny*w+nx]; if(n) for(let k=0;k<3;k++) n[k]+=e[k]*f; } }
   return out;
+}
+// lone beads whose neighbours mostly agree on another colour are swapped to that colour
+function despeckle(g,w,h){
+  const o=Int16Array.from(g);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const i=y*w+x, v=g[i]; if(v<0) continue;
+    const cnt=new Map(); let same=0, n=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){ if(!dx&&!dy) continue; const nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue;
+      const u=g[ny*w+nx]; if(u<0) continue; n++; if(u===v) same++; else cnt.set(u,(cnt.get(u)||0)+1); }
+    if(same===0 && n>=5){ const [best,c]=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0]; if(c>=Math.ceil(n*.5)) o[i]=best; } }
+  return o;
+}
+// optional brightness/contrast/saturation, applied to the cropped image before it becomes beads
+function adjustColors(ctx, w, h){
+  const br=+$("#bright").value, ct=+$("#contrast").value, sa=+$("#satur").value;
+  if(!br && !ct && !sa) return;
+  const im=ctx.getImageData(0,0,w,h), d=im.data, cf=1+ct/100, sf=1+sa/100, add=br*1.2;
+  for(let i=0;i<d.length;i+=4){ if(!d[i+3]) continue;
+    let r=d[i], g=d[i+1], b=d[i+2]; const Y=.299*r+.587*g+.114*b;
+    r=Y+(r-Y)*sf; g=Y+(g-Y)*sf; b=Y+(b-Y)*sf;
+    r=(r-128)*cf+128+add; g=(g-128)*cf+128+add; b=(b-128)*cf+128+add;
+    d[i]=r<0?0:r>255?255:r; d[i+1]=g<0?0:g>255?255:g; d[i+2]=b<0?0:b>255?255:b; }
+  ctx.putImageData(im,0,0);
 }
 function pad(g,w,h){ const o=new Int16Array((w+2)*(h+2)).fill(-1); for(let y=0;y<h;y++)for(let x=0;x<w;x++) o[(y+1)*(w+2)+x+1]=g[y*w+x]; return o; }
 function addOutline(g,w,h){
@@ -486,8 +527,10 @@ function build(){
   // draw the whole image placed under the square; anything outside the image stays transparent = empty pegs
   const c=cv.getContext("2d"), sc=cv.width/side; c.imageSmoothingQuality="high";
   c.drawImage(img, -sx*sc, -sy*sc, img.width*sc, img.height*sc);
+  adjustColors(c, cv.width, cv.height);
   const cells=sampleCells(cv,S,S); if($("#rmbg").checked && !imgTransparentEdge) removeBackground(cells,S,S);
-  W=H=S; grid=quantize(cells,+$("#maxc").value); undo=[]; refresh(); drawCrop();
+  let g=quantize(cells,+$("#maxc").value,S,$("#dither").checked); if($("#despeckle").checked) g=despeckle(g,S,S);
+  W=H=S; grid=g; undo=[]; refresh(); drawCrop();
 }
 
 /* ---------- crop: zoom + pan ---------- */
@@ -656,6 +699,9 @@ document.addEventListener("paste",e=>{ const f=[...(e.clipboardData?.files||[])]
 let t0; const rebuild=()=>{ clearTimeout(t0); t0=setTimeout(build,60); };
 $("#zoom").oninput=()=>{ zoomLabel(); rebuild(); };
 $("#rmbg").onchange=build;
+["#despeckle","#dither"].forEach(id=>$(id).onchange=build);
+["bright","contrast","satur"].forEach(id=>$("#"+id).oninput=e=>{ $("#"+id+"Out").textContent=(e.target.value>0?"+":"")+e.target.value; rebuild(); });
+$("#adjReset").onclick=()=>{ ["bright","contrast","satur"].forEach(id=>{ $("#"+id).value="0"; $("#"+id+"Out").textContent="0"; }); build(); };
 document.querySelectorAll('input[name="pack"]').forEach(r=>r.onchange=()=>{ pack=+r.value; build(); });
 $("#ownPlates").onchange=e=>{ ownChoice[pack]=e.target.checked; refresh(); };
 document.querySelectorAll(".discAmt").forEach(el=>el.textContent=kr(NO_PLATES_DISCOUNT));
