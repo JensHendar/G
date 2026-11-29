@@ -24,7 +24,7 @@ Knappen "Utskrift A4, en per platta" gör en PDF i skala 1:1 (5 mm per pigg) med
 - **Juridik:** `villkor.html` (köpvillkor, företagsuppgifter, ångerrätt, reklamation) och `integritet.html` (GDPR). Låt någon som kan konsumenträtt läsa igenom dem innan lansering.
 
 ### Innan ni tar emot riktiga ordrar
-1. Byt `swishNumber` i `config.js` (och `SWISH_NUMBER` i Apps Script) från det påhittade 1234567890 till ert riktiga Swish-nummer för handel.
+1. Swish-numret 123 097 64 80 ligger i `config.js`. Sätt samma nummer (1230976480) som `SWISH_NUMBER` i Apps Scripts skriptegenskaper.
 2. Testa att QR-koden öppnar Swish med rätt belopp och meddelande, med en riktig telefon och en liten testorder.
 3. Se till att e-postadressen hej@plattifiera.se finns, eller byt den i villkor.html och integritet.html.
 

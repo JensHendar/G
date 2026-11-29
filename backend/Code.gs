@@ -146,57 +146,178 @@ function adminUpdate(req) {
 
   const order = rowToOrder(sh.getRange(row, 1, 1, HEAD.length).getValues()[0]);
   if (req.status && req.status !== before) {
-    if (req.status === 'Betald') sendMail(order.email, `Betalning mottagen – ${order.orderId}`,
-      `Hej ${order.name}!\n\nVi har tagit emot din betalning för order ${order.orderId}. Nu packar vi ditt pärlpaket.\n\n${footer()}`);
-    if (req.status === 'Skickad') sendMail(order.email, `Ditt pärlpaket är skickat – ${order.orderId}`,
-      `Hej ${order.name}!\n\nDin order ${order.orderId} är skickad.` + (order.tracking ? `\nFraktnummer: ${order.tracking}` : '') + `\n\n${footer()}`);
+    sendStatusEmail(order);
   }
   return { ok: true, order };
 }
 
 /* ---------------- e-mail ---------------- */
 
+const SITE = 'https://plattifiera.se';
+const C = { bg: '#F2F4F8', card: '#FFFFFF', ink: '#1D2331', muted: '#5C6578', line: '#DCE1EA', accent: '#2B54D6', soft: '#E6ECFD', ok: '#1F7A45', okSoft: '#DDF3E5' };
+const BEAD_HEX = ['#F1F1EE','#F0E6BE','#F2C200','#F5EB8C','#EE6A2B','#C8282E','#8E1F2A','#F3857B','#EE95B4','#E3A8D6','#C93A72','#6E4C9A',
+  '#AC97D3','#2B4EA2','#3D86CF','#8FB8E8','#3FAFC0','#1F7A45','#5DBB63','#A3DCA6','#2A4535','#5A3A28','#A0663A','#E2BE8F',
+  '#F0B9A2','#7E3326','#BFC3C6','#868B8E','#4B4F55','#1E1F22'];
+
 function kr(n) { return (Math.round(n * 100) / 100).toString().replace('.', ',') + ' kr'; }
 function swishFmt(n) { return String(n).replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4'); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-function footer() {
+function footerText() {
   return 'Hälsningar\nPlattifiera.se\nHendar Ventures AB, org.nr 559503-1773\nEnbärsvägen 28, 448 37 Floda';
 }
 
-function sendMail(to, subject, body) {
-  try { MailApp.sendEmail({ to, subject, body, name: 'Plattifiera' }); } catch (e) { console.error(e); }
+function sendMail(to, subject, body, htmlBody, inlineImages) {
+  try {
+    const msg = { to, subject, body, name: 'Plattifiera' };
+    if (htmlBody) msg.htmlBody = htmlBody;
+    if (inlineImages && Object.keys(inlineImages).length) msg.inlineImages = inlineImages;
+    MailApp.sendEmail(msg);
+  } catch (e) { console.error(e); }
+}
+
+/* --- a small PNG of the pattern, drawn as beads, for the e-mail (no canvas in Apps Script) --- */
+function hexRgb(h) { return [1, 3, 5].map(o => parseInt(h.slice(o, o + 2), 16)); }
+function patternPng(item) {
+  const S = item.size, cell = S > 30 ? 6 : 10, W = S * cell;
+  const board = [238, 241, 246], peg = [201, 209, 222];
+  const raw = new Uint8Array((W * 3 + 1) * W);
+  for (let y = 0; y < W; y++) {
+    const row = y * (W * 3 + 1); raw[row] = 0;
+    for (let x = 0; x < W; x++) {
+      const gx = Math.floor(x / cell), gy = Math.floor(y / cell), ch = item.grid[gy * S + gx], k = KEYS.indexOf(ch);
+      const dx = (x % cell) - (cell - 1) / 2, dy = (y % cell) - (cell - 1) / 2, d = Math.sqrt(dx * dx + dy * dy);
+      let col = board;
+      if (k < 0) { if (d < cell * .12) col = peg; }
+      else if (d <= cell * .48) col = d < cell * .16 ? board : hexRgb(BEAD_HEX[k]);
+      raw.set(col, row + 1 + x * 3);
+    }
+  }
+  return encodePng(W, W, raw);
+}
+function crc32(bytes) {
+  let c, crc = 0xFFFFFFFF;
+  for (let n = 0; n < bytes.length; n++) { c = (crc ^ bytes[n]) & 0xFF; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function adler32(bytes) { let a = 1, b = 0; for (let i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; } return ((b << 16) | a) >>> 0; }
+function u32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+function deflateRaw(bytes) {
+  // Apps Script has gzip but no raw deflate: gzip it and lift the deflate stream out of the gzip wrapper
+  const signed = Array.from(bytes, b => b > 127 ? b - 256 : b);
+  const gz = Utilities.gzip(Utilities.newBlob(signed)).getBytes().map(b => b & 255);
+  let p = 10; const flg = gz[3];
+  if (flg & 4) p += 2 + gz[p] + (gz[p + 1] << 8);
+  if (flg & 8) { while (gz[p++]) {} }
+  if (flg & 16) { while (gz[p++]) {} }
+  if (flg & 2) p += 2;
+  return gz.slice(p, gz.length - 8);
+}
+function encodePng(w, h, raw) {
+  const chunk = (type, data) => { const t = Array.from(type, c => c.charCodeAt(0)), td = t.concat(data); return u32(data.length).concat(td, u32(crc32(td))); };
+  const ihdr = u32(w).concat(u32(h), [8, 2, 0, 0, 0]);
+  const z = [0x78, 0x9C].concat(deflateRaw(raw), u32(adler32(raw)));
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].concat(chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', []));
+  return Utilities.newBlob(png.map(b => b > 127 ? b - 256 : b), 'image/png', 'monster.png');
+}
+
+/* --- shared HTML layout; tables and inline styles so it holds up in Gmail, Outlook and Apple Mail --- */
+function beadRow() {
+  return ['#C8282E', '#EE6A2B', '#F2C200', '#5DBB63', '#3D86CF', '#6E4C9A'].map(c =>
+    `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${c};border:3px solid ${c};box-shadow:inset 0 0 0 3px #ffffff;margin-right:3px"></span>`).join('');
+}
+function layout(preheader, inner) {
+  return `<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head>
+<body style="margin:0;padding:0;background:${C.bg};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:${C.ink};">
+  <tr><td style="padding:4px 4px 18px;">
+    <div style="font-family:'Trebuchet MS','Segoe UI',Arial,sans-serif;font-size:28px;font-weight:700;letter-spacing:-.5px;color:${C.ink};">Plattifiera<span style="color:${C.accent};font-size:16px;font-weight:600;">.se</span></div>
+    <div style="margin-top:6px;line-height:0;">${beadRow()}</div>
+  </td></tr>
+  ${inner}
+  <tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:${C.muted};">
+    Hendar Ventures AB · Org.nr 559503-1773 · Enbärsvägen 28, 448 37 Floda<br>
+    <a href="${SITE}/villkor.html" style="color:${C.muted};">Köpvillkor</a> · <a href="${SITE}/integritet.html" style="color:${C.muted};">Integritetspolicy</a> · <a href="mailto:hej@plattifiera.se" style="color:${C.muted};">hej@plattifiera.se</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+function card(html, bg) { return `<tr><td style="background:${bg || C.card};border-radius:16px;padding:24px;${bg ? '' : `border:1px solid ${C.line};`}">${html}</td></tr><tr><td style="height:12px;line-height:12px;font-size:0;">&nbsp;</td></tr>`; }
+function kv(label, value, strong) {
+  return `<tr><td style="padding:7px 0;color:${C.muted};font-size:15px;border-bottom:1px solid ${C.line};">${label}</td><td align="right" style="padding:7px 0;font-size:${strong ? 17 : 15}px;font-weight:${strong ? 700 : 600};border-bottom:1px solid ${C.line};">${value}</td></tr>`;
+}
+function itemsHtml(items, inline) {
+  return items.map((it, i) => {
+    const cid = 'monster' + i; inline[cid] = patternPng(it);
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;"><tr>
+      <td width="96" valign="top"><img src="cid:${cid}" width="88" height="88" alt="Ditt mönster" style="display:block;border-radius:10px;border:1px solid ${C.line};"></td>
+      <td valign="top" style="padding-left:12px;font-size:15px;line-height:1.45;">
+        <div style="font-weight:700;">${esc(PACKS[it.size].name)}</div>
+        <div style="color:${C.muted};">${esc(it.name)}<br>${it.size} × ${it.size} pärlor, ${PACKS[it.size].plates} ${PACKS[it.size].plates > 1 ? 'plattor' : 'platta'}</div>
+      </td>
+      <td valign="top" align="right" style="font-size:15px;font-weight:600;white-space:nowrap;">${kr(it.price || PACKS[it.size].price)}</td>
+    </tr></table>`;
+  }).join('');
 }
 
 function sendOrderEmails(orderId, c, items, sub, ship, total) {
-  const lines = items.map(i => `- ${PACKS[i.size].name} (${i.size} × ${i.size} pärlor): ${i.name}, ${kr(i.price)}`).join('\n');
-  const swish = prop('SWISH_NUMBER') || '1234567890';
-  const body =
-`Hej ${c.name}!
+  const swish = prop('SWISH_NUMBER') || '1230976480', first = esc(String(c.name).split(' ')[0]);
+  const inline = {};
+  const inner =
+    card(`<div style="font-size:24px;font-weight:700;line-height:1.25;">Tack för din beställning, ${first}!</div>
+      <p style="margin:10px 0 0;font-size:15px;line-height:1.55;color:${C.muted};">Betala med Swish så packar vi ditt pärlpaket. Du får ett mejl när betalningen har kommit in och när paketet är skickat.</p>
+      <div style="margin-top:16px;padding:12px 16px;background:${C.soft};border-radius:12px;font-size:13px;color:${C.muted};text-transform:uppercase;letter-spacing:1px;">Ordernummer
+        <div style="font-size:26px;font-weight:700;color:${C.ink};letter-spacing:1px;text-transform:none;margin-top:2px;">${esc(orderId)}</div></div>`) +
+    card(`<div style="font-size:18px;font-weight:700;margin-bottom:4px;">Betala med Swish</div>
+      <div style="font-size:14px;color:${C.muted};margin-bottom:10px;">Öppna Swish, välj Betala och fyll i:</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        ${kv('Swish-nummer', esc(swishFmt(swish)), true)}${kv('Belopp', kr(total), true)}${kv('Meddelande', esc(orderId), true)}
+      </table>
+      <p style="margin:12px 0 0;font-size:14px;line-height:1.5;">Skriv <strong>${esc(orderId)}</strong> som meddelande, annars kan vi inte koppla betalningen till din order. Betala inom 3 dagar, annars makuleras ordern.</p>`, C.soft) +
+    card(`<div style="font-size:18px;font-weight:700;margin-bottom:12px;">Din beställning</div>
+      ${itemsHtml(items, inline)}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        ${kv('Varor', kr(sub))}${kv('Frakt', ship ? kr(ship) : 'Fri frakt')}${kv('Totalt inkl. moms', kr(total), true)}
+      </table>`) +
+    card(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td valign="top" style="font-size:15px;line-height:1.5;padding-right:12px;"><div style="font-weight:700;margin-bottom:4px;">Leveransadress</div>${esc(c.name)}<br>${esc(c.address)}<br>${esc(c.zip)} ${esc(c.city)}</td>
+      <td valign="top" style="font-size:15px;line-height:1.5;"><div style="font-weight:700;margin-bottom:4px;">Leverans</div>Vi skickar inom 3–7 arbetsdagar efter betalning.</td>
+      </tr></table>
+      <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${C.muted};">Pärlpaketet tillverkas efter ditt mönster, och därför gäller inte ångerrätten (se köpvillkoren som du godkände). Fel på varan omfattas alltid av reklamationsrätten.</p>`);
 
-Tack för din beställning hos Plattifiera.
+  const text = `Hej ${c.name}!\n\nTack för din beställning hos Plattifiera.\n\nOrder: ${orderId}\n` +
+    items.map(i => `- ${PACKS[i.size].name} (${i.size} × ${i.size} pärlor): ${i.name}, ${kr(i.price)}`).join('\n') +
+    `\nFrakt: ${ship ? kr(ship) : 'Fri frakt'}\nTotalt: ${kr(total)} inkl. moms\n\nBetala med Swish\nSwish-nummer: ${swishFmt(swish)}\nBelopp: ${kr(total)}\nMeddelande: ${orderId}\n\n` +
+    `Skriv ordernumret som meddelande. Betala inom 3 dagar, annars makuleras ordern. Vi skickar inom 3–7 arbetsdagar efter betalning.\n\n` +
+    `Leveransadress:\n${c.name}\n${c.address}\n${c.zip} ${c.city}\n\nPärlpaketet tillverkas efter ditt mönster och ångerrätten gäller därför inte. Fel på varan omfattas av reklamationsrätten.\n\n${footerText()}`;
+  sendMail(c.email, `Orderbekräftelse ${orderId} – betala med Swish`, text, layout(`Betala ${kr(total)} med Swish, meddelande ${orderId}`, inner), inline);
 
-Order: ${orderId}
-${lines}
-Frakt: ${ship ? kr(ship) : 'Fri frakt'}
-Totalt att betala: ${kr(total)} (inkl. moms)
-
-Betala med Swish
-Swish-nummer: ${swishFmt(swish)}
-Belopp: ${kr(total)}
-Meddelande: ${orderId}
-
-Skriv ordernumret som meddelande. Betala inom 3 dagar, annars makuleras ordern.
-Vi skickar paketet när betalningen har kommit in, normalt inom 3–7 arbetsdagar.
-
-Leveransadress:
-${c.name}
-${c.address}
-${c.zip} ${c.city}
-
-Pärlpaketet tillverkas efter ditt mönster och ångerrätten gäller därför inte, enligt köpvillkoren som du godkände vid beställningen. Fel på varan omfattas av reklamationsrätten.
-
-${footer()}`;
-  sendMail(c.email, `Orderbekräftelse ${orderId} – betala med Swish`, body);
   const owner = prop('OWNER_EMAIL');
-  if (owner) sendMail(owner, `Ny order ${orderId}: ${kr(total)}`, `${c.name}, ${c.email}, ${c.phone}\n${c.address}, ${c.zip} ${c.city}\n\n${lines}\nFrakt: ${kr(ship)}\nTotalt: ${kr(total)}`);
+  if (owner) sendMail(owner, `Ny order ${orderId}: ${kr(total)}`,
+    `${c.name}, ${c.email}, ${c.phone}\n${c.address}, ${c.zip} ${c.city}\n\n` + items.map(i => `- ${PACKS[i.size].name}: ${i.name}`).join('\n') +
+    `\nFrakt: ${kr(ship)}\nTotalt: ${kr(total)}\n\nAdmin: ${SITE}/admin.html`);
+}
+
+function sendStatusEmail(order) {
+  const first = esc(String(order.name).split(' ')[0]), inline = {};
+  let subject, head, text, body;
+  if (order.status === 'Betald') {
+    subject = `Betalning mottagen – ${order.orderId}`;
+    head = `Tack ${first}, betalningen har kommit in!`;
+    body = `Nu räknar vi pärlor och packar ditt paket. Vi skickar inom 3–7 arbetsdagar och mejlar dig när det är på väg.`;
+  } else if (order.status === 'Skickad') {
+    subject = `Ditt pärlpaket är skickat – ${order.orderId}`;
+    head = `Ditt pärlpaket är på väg, ${first}!`;
+    body = `Paketet är skickat till ${esc(order.address)}, ${esc(order.zip)} ${esc(order.city)}.` +
+      (order.tracking ? `<div style="margin-top:14px;padding:12px 16px;background:${C.soft};border-radius:12px;font-size:13px;color:${C.muted};text-transform:uppercase;letter-spacing:1px;">Fraktnummer<div style="font-size:20px;font-weight:700;color:${C.ink};letter-spacing:.5px;text-transform:none;margin-top:2px;">${esc(order.tracking)}</div></div>` : '') +
+      `<p style="margin:14px 0 0;">Tips: lägg mönsterarket under plattan, och för stora paket: vik arken längs de streckade linjerna och lägg dem kant i kant. Stryk med strykpapper på medelvärme tills pärlorna smält ihop.</p>`;
+  } else return;
+  text = `Hej ${order.name}!\n\n${head.replace(/<[^>]+>/g, '')}\n${body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}\n\nOrder: ${order.orderId}\n\n${footerText()}`;
+  const inner = card(`<div style="display:inline-block;padding:4px 12px;border-radius:999px;background:${C.okSoft};color:${C.ok};font-size:13px;font-weight:700;">${esc(order.status)}</div>
+      <div style="font-size:24px;font-weight:700;line-height:1.25;margin-top:12px;">${head}</div>
+      <div style="margin-top:10px;font-size:15px;line-height:1.55;color:${C.muted};">${body}</div>
+      <div style="margin-top:16px;font-size:13px;color:${C.muted};">Order ${esc(order.orderId)}</div>`) +
+    card(`<div style="font-size:18px;font-weight:700;margin-bottom:12px;">Din beställning</div>${itemsHtml(order.items, inline)}`);
+  sendMail(order.email, subject, text, layout(subject, inner), inline);
 }
